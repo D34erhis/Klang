@@ -1,0 +1,132 @@
+import UIKit
+import ImageIO
+import KlangCore
+
+/// Lädt, verkleinert und cached Cover-Bilder.
+///
+/// * Speicher-Cache (NSCache) für sofortige Anzeige
+/// * Festplatten-Cache über `URLCache` (400 MB) – Cover werden nur einmal geladen
+/// * Downsampling mit ImageIO, damit große Cover wenig Arbeitsspeicher belegen
+final class ImagePipeline: @unchecked Sendable {
+    static let shared = ImagePipeline()
+
+    private let memoryCache = NSCache<NSString, UIImage>()
+    private let session: URLSession
+    private let lock = NSLock()
+    private var inFlight: [String: Task<UIImage?, Never>] = [:]
+
+    init() {
+        memoryCache.totalCostLimit = 96 * 1024 * 1024
+        memoryCache.countLimit = 500
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = URLCache(
+            memoryCapacity: 16 * 1024 * 1024,
+            diskCapacity: 400 * 1024 * 1024,
+            directory: FileLocations.imageCache
+        )
+        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.timeoutIntervalForRequest = 20
+        configuration.httpMaximumConnectionsPerHost = 6
+        session = URLSession(configuration: configuration)
+    }
+
+    /// Größenstufe in Pixeln (iPhone-15-Bildschirm mit Faktor 3).
+    static func bucket(for pointSize: CGFloat) -> Int {
+        let pixels = Int(pointSize * 3)
+        for size in [120, 240, 420, 640, 1000] where pixels <= size {
+            return size
+        }
+        return 1400
+    }
+
+    private static func key(_ url: URL, _ pixelSize: Int) -> NSString {
+        "\(url.absoluteString)#\(pixelSize)" as NSString
+    }
+
+    /// Synchron aus dem Speicher-Cache (für sofortige Anzeige ohne Flackern).
+    func cachedImage(for url: URL, pointSize: CGFloat) -> UIImage? {
+        memoryCache.object(forKey: Self.key(url, Self.bucket(for: pointSize)))
+    }
+
+    /// Lädt ein Bild (dedupliziert parallele Anfragen).
+    func image(for url: URL, pointSize: CGFloat) async -> UIImage? {
+        let pixelSize = Self.bucket(for: pointSize)
+        let cacheKey = Self.key(url, pixelSize)
+        if let cached = memoryCache.object(forKey: cacheKey) {
+            return cached
+        }
+
+        let task: Task<UIImage?, Never>
+        lock.lock()
+        if let existing = inFlight[cacheKey as String] {
+            task = existing
+        } else {
+            let session = self.session
+            task = Task.detached(priority: .userInitiated) {
+                await ImagePipeline.load(url: url, pixelSize: pixelSize, session: session)
+            }
+            inFlight[cacheKey as String] = task
+        }
+        lock.unlock()
+
+        let image = await task.value
+
+        lock.lock()
+        inFlight[cacheKey as String] = nil
+        lock.unlock()
+
+        if let image {
+            let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+            memoryCache.setObject(image, forKey: cacheKey, cost: cost)
+        }
+        return image
+    }
+
+    /// Lädt das Bild in voller Player-Größe (für Sperrbildschirm & Farbanalyse).
+    func largeImage(for url: URL) async -> UIImage? {
+        await image(for: url, pointSize: 400)
+    }
+
+    private static func load(url: URL, pixelSize: Int, session: URLSession) async -> UIImage? {
+        let data: Data
+        if let fileURL = FileLocations.resolveLocalArtwork(url) ?? (url.isFileURL ? url : nil) {
+            guard let fileData = try? Data(contentsOf: fileURL) else { return nil }
+            data = fileData
+        } else {
+            var request = URLRequest(url: url.upgradedToHTTPS)
+            request.setValue(HTTPClient.defaultUserAgent, forHTTPHeaderField: "User-Agent")
+            guard let result = try? await session.data(for: request) else { return nil }
+            if let http = result.1 as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                return nil
+            }
+            data = result.0
+        }
+        return downsample(data: data, maxPixelSize: pixelSize)
+    }
+
+    static func downsample(data: Data, maxPixelSize: Int) -> UIImage? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
+        let thumbnailOptions = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ] as CFDictionary
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions) else { return nil }
+        return UIImage(cgImage: cgImage)
+    }
+
+    func clearMemoryCache() {
+        memoryCache.removeAllObjects()
+    }
+
+    func clearDiskCache() {
+        session.configuration.urlCache?.removeAllCachedResponses()
+        memoryCache.removeAllObjects()
+    }
+
+    var diskUsage: Int64 {
+        Int64(session.configuration.urlCache?.currentDiskUsage ?? 0)
+    }
+}

@@ -140,6 +140,30 @@ final class QueueTests: XCTestCase {
         XCTAssertEqual(decoded.contextTitle, "Album · Test")
     }
 
+    func testPeekNextMatchesAdvance() {
+        var queue = PlaybackQueue()
+        queue.start(with: makeTracks(3), startIndex: 1)
+        XCTAssertEqual(queue.peekNext?.track.sourceID, "t2")
+        queue.playNext([Track(source: .local, sourceID: "n", title: "N", artistName: "A")])
+        let peeked = queue.peekNext
+        XCTAssertEqual(peeked?.track.sourceID, "n")
+        XCTAssertEqual(queue.advance(automatic: true)?.id, peeked?.id, "Vorgeladener Eintrag ist identisch")
+        queue.repeatMode = .one
+        XCTAssertEqual(queue.peekNext?.id, queue.current?.id)
+        queue.repeatMode = .all
+        _ = queue.advance(automatic: true) // t2
+        XCTAssertEqual(queue.peekNext?.track.sourceID, "t0", "Wiederholen springt an den Anfang")
+        queue.repeatMode = .off
+        XCTAssertNil(queue.peekNext)
+    }
+
+    func testRewindToStart() {
+        var queue = PlaybackQueue()
+        queue.start(with: makeTracks(3), startIndex: 2)
+        XCTAssertEqual(queue.rewindToStart()?.track.sourceID, "t0")
+        XCTAssertEqual(queue.upcomingContext.count, 2)
+    }
+
     func testRepeatModeCycle() {
         XCTAssertEqual(RepeatMode.off.next, .all)
         XCTAssertEqual(RepeatMode.all.next, .one)

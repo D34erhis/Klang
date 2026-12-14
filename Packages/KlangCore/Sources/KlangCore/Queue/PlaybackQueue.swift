@@ -81,6 +81,16 @@ public struct PlaybackQueue: Codable, Sendable, Equatable {
         currentIsFromUserQueue ? position >= 0 : (position > 0 || (repeatMode == .all && order.count > 1))
     }
 
+    /// Der Eintrag, der nach dem aktuellen automatisch folgen würde (für lückenloses Vorladen).
+    /// Bei Zufallswiedergabe mit Wiederholung am Ende ist die neue Reihenfolge noch unbekannt → `nil`.
+    public var peekNext: QueueEntry? {
+        if repeatMode == .one { return current }
+        if let first = userQueue.first { return first }
+        if position + 1 < order.count, position + 1 >= 0 { return context[order[position + 1]] }
+        if repeatMode == .all, !isShuffled, let first = order.first { return context[first] }
+        return nil
+    }
+
     /// Anzahl der verbleibenden Kontext-Einträge.
     public var remainingContextCount: Int { max(order.count - (position + 1), 0) }
 
@@ -187,6 +197,16 @@ public struct PlaybackQueue: Codable, Sendable, Equatable {
             return current
         }
         return nil
+    }
+
+    /// Springt an den Anfang des Kontexts (z. B. nachdem ein Album zu Ende gespielt wurde).
+    @discardableResult
+    public mutating func rewindToStart() -> QueueEntry? {
+        guard !order.isEmpty else { return current }
+        position = 0
+        current = context[order[0]]
+        currentIsFromUserQueue = false
+        return current
     }
 
     /// Springt zu einem Eintrag aus „Als Nächstes“; davorliegende Einträge werden übersprungen.
