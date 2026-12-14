@@ -34,7 +34,6 @@ public struct HTTPClient: Sendable {
     /// Lädt Rohdaten. Wiederholt transiente Fehler mit exponentiellem Backoff.
     public func data(from url: URL, headers: [String: String] = [:], timeout: TimeInterval? = nil) async throws -> Data {
         var request = URLRequest(url: url)
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let timeout {
             request.timeoutInterval = timeout
@@ -42,7 +41,16 @@ public struct HTTPClient: Sendable {
         for (key, value) in headers {
             request.setValue(value, forHTTPHeaderField: key)
         }
+        return try await send(request, retryTransientErrors: true)
+    }
 
+    /// Führt eine beliebige Anfrage aus (z. B. POST für OAuth).
+    /// - Parameter retryTransientErrors: Nur für idempotente Anfragen aktivieren.
+    public func send(_ request: URLRequest, retryTransientErrors: Bool = false) async throws -> Data {
+        var request = request
+        if request.value(forHTTPHeaderField: "User-Agent") == nil {
+            request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        }
         var attempt = 0
         while true {
             do {
@@ -64,7 +72,7 @@ public struct HTTPClient: Sendable {
             } catch {
                 let klangError = KlangError(error)
                 if klangError.isCancellation { throw klangError }
-                if attempt < maxRetries, klangError.isRetryable, !Task.isCancelled {
+                if retryTransientErrors, attempt < maxRetries, klangError.isRetryable, !Task.isCancelled {
                     attempt += 1
                     let delay = UInt64(pow(2.0, Double(attempt)) * 250_000_000)
                     try? await Task.sleep(nanoseconds: delay)

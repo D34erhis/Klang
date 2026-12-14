@@ -123,4 +123,50 @@ final class LiveAPITests: XCTestCase {
         let chill = await catalog.chillMix(profile: profile)
         XCTAssertGreaterThanOrEqual(chill.count, 10)
     }
+    func testOEmbedResolvesYouTubeAndSoundCloudLinks() async throws {
+        let resolver = OEmbedResolver()
+        let video = await resolver.resolve(TransferEntry(title: "", artist: "", youtubeVideoID: "dQw4w9WgXcQ"))
+        XCTAssertEqual(video.artist, "Rick Astley")
+        XCTAssertEqual(video.title, "Never Gonna Give You Up")
+
+        let sound = await resolver.resolve(TransferEntry(title: "", artist: "", link: URL(string: "https://soundcloud.com/forss/flickermood")))
+        XCTAssertEqual(sound.title, "Flickermood")
+        XCTAssertEqual(sound.artist, "Forss")
+
+        let missing = await resolver.resolve(TransferEntry(title: "", artist: "", youtubeVideoID: "AAAAAAAAAAA"))
+        XCTAssertTrue(missing.needsResolution, "Gelöschte Videos bleiben unaufgelöst")
+    }
+
+    func testTransferEngineFindsFreeTrack() async throws {
+        let trending = try await catalog.trendingTracks(limit: 5)
+        let sample = try XCTUnwrap(trending.first)
+        let engine = LibraryTransferEngine(catalog: catalog, sources: [.audius])
+        let results = try await engine.match([
+            TransferPlaylist(name: "Test", service: .file, entries: [TransferEntry(title: sample.title, artist: sample.artistName)])
+        ])
+        XCTAssertEqual(results.first?.matchedCount, 1, "\(sample.artistName) – \(sample.title) nicht gefunden")
+    }
+
+    func testArchiveLosslessOriginalIsPlayable() async throws {
+        let detail = try await catalog.archive.albumDetail(identifier: "jj2008-06-14.mk4")
+        let track = try XCTUnwrap(detail.tracks.first)
+        XCTAssertNotNil(track.streamURL)
+        XCTAssertTrue(track.isDownloadable)
+        let lossless = try XCTUnwrap(track.losslessStreamURL, "FLAC-Original erwartet")
+        XCTAssertEqual(lossless.pathExtension.lowercased(), "flac")
+        try await assertAudioStream(lossless)
+    }
+
+    func testArchiveStreamOnlyItemsHideLockedOriginals() async throws {
+        let detail = try await catalog.archive.albumDetail(identifier: "gd1977-05-08.111493.mtx.seamons.sbeok.flac16")
+        let track = try XCTUnwrap(detail.tracks.first)
+        XCTAssertNil(track.losslessStreamURL, "Gesperrte FLAC-Originale dürfen nicht angeboten werden")
+        XCTAssertFalse(track.isDownloadable, "Stream-only-Elemente dürfen nicht heruntergeladen werden")
+        try await assertAudioStream(track.streamURL)
+    }
+
+    func testJamendoFLACStreamExists() async throws {
+        let url = try XCTUnwrap(LosslessAudio.jamendoFLACURL(for: URL(string: "https://prod-1.storage.jamendo.com/?trackid=350990&format=mp32")))
+        try await assertAudioStream(url)
+    }
 }

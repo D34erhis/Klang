@@ -197,6 +197,36 @@ public final class MusicCatalog: Sendable {
         )
     }
 
+    /// Kandidaten für den Abgleich einer übernommenen Mediathek: schlanke Titelsuche über
+    /// Audius und Jamendo (bzw. Openverse ohne Jamendo-Schlüssel).
+    /// - Throws: Wenn keine der aktivierten Quellen erreichbar war.
+    public func matchCandidates(for query: String, sources: Set<MusicSource>, limit: Int = 15) async throws -> [Track] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let jamendoOn = sources.contains(.jamendo) && jamendo.isConfigured
+        let audiusOn = sources.contains(.audius)
+        let openverseOn = sources.contains(.openverse) && !jamendoOn
+        guard audiusOn || jamendoOn || openverseOn else {
+            throw KlangError.unsupported
+        }
+        async let audiusTracks = attempt(.audius, enabled: audiusOn, empty: [Track]()) {
+            try await self.audius.searchTracks(query: trimmed, sort: .relevant, limit: limit)
+        }
+        async let jamendoTracks = attempt(.jamendo, enabled: jamendoOn, empty: [Track]()) {
+            try await self.jamendo.searchTracks(query: trimmed, limit: limit)
+        }
+        async let openverseTracks = attempt(.openverse, enabled: openverseOn, empty: [Track]()) {
+            try await self.openverse.searchTracks(query: trimmed, pageSize: limit)
+        }
+        let outcomes = await (audiusTracks, jamendoTracks, openverseTracks)
+        let enabledCount = [audiusOn, jamendoOn, openverseOn].filter { $0 }.count
+        let failedCount = [outcomes.0.failed, outcomes.1.failed, outcomes.2.failed].compactMap { $0 }.count
+        if failedCount == enabledCount {
+            throw KlangError.network("Die Musikquellen sind gerade nicht erreichbar.")
+        }
+        return outcomes.1.value + outcomes.0.value + outcomes.2.value
+    }
+
     /// Vorschläge während der Eingabe (Verlauf, Genres, Autovervollständigung).
     /// - Parameter includeRemote: Autovervollständigung über Audius abfragen (aus, wenn die Quelle deaktiviert ist).
     public func suggestions(for text: String, recentQueries: [String] = [], includeRemote: Bool = true) async -> [SearchSuggestion] {

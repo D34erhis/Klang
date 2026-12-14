@@ -325,6 +325,7 @@ public final class JamendoClient: Sendable {
             duration: dto.duration?.value.map(Double.init),
             artwork: artwork,
             streamURL: audio,
+            losslessStreamURL: LosslessAudio.jamendoFLACURL(for: audio),
             genre: genre,
             releaseDate: DateParser.parse(dto.releasedate) ?? album?.releaseDate,
             trackNumber: dto.position?.value,

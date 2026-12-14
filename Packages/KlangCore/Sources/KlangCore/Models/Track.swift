@@ -19,6 +19,9 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
     public var artwork: Artwork?
     /// Direkt abspielbare URL (Stream oder Datei). Bei lokalen Titeln `nil` – siehe `localFileName`.
     public var streamURL: URL?
+    /// Verlustfreie Variante (FLAC, ALAC, WAV), falls die Quelle eine anbietet.
+    /// Der Player nutzt sie nur, wenn „Lossless“ aktiv ist, und fällt bei Fehlern auf `streamURL` zurück.
+    public var losslessStreamURL: URL?
     public var genre: String?
     public var mood: String?
     public var releaseDate: Date?
@@ -50,6 +53,7 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
         duration: TimeInterval? = nil,
         artwork: Artwork? = nil,
         streamURL: URL? = nil,
+        losslessStreamURL: URL? = nil,
         genre: String? = nil,
         mood: String? = nil,
         releaseDate: Date? = nil,
@@ -75,6 +79,7 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
         self.duration = duration
         self.artwork = artwork
         self.streamURL = streamURL
+        self.losslessStreamURL = losslessStreamURL
         self.genre = genre
         self.mood = mood
         self.releaseDate = releaseDate

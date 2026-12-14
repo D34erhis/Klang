@@ -110,6 +110,7 @@ public final class OpenverseClient: Sendable {
             duration: dto.duration.map { $0 / 1000 },
             artwork: artwork,
             streamURL: streamURL,
+            losslessStreamURL: LosslessAudio.jamendoFLACURL(for: streamURL),
             genre: genre,
             license: license,
             permalink: dto.foreignLandingUrl.flatMap(URL.init(httpString:)),

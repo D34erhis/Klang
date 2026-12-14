@@ -40,11 +40,27 @@ struct ArchiveItemMetadataDTO: Decodable {
     let collection: StringOrArray?
     let venue: StringOrArray?
     let coverage: StringOrArray?
+    /// „true“ bei Elementen, die nur gestreamt, aber nicht heruntergeladen werden dürfen.
+    let accessRestrictedItem: StringOrArray?
+
+    enum CodingKeys: String, CodingKey {
+        case identifier, title, creator, date, description, subject, licenseurl, collection, venue, coverage
+        case accessRestrictedItem = "access-restricted-item"
+    }
+
+    /// Nur Streaming erlaubt (z. B. Soundboard-Mitschnitte in der Sammlung „stream_only“).
+    var isStreamOnly: Bool {
+        (collection?.values ?? []).contains("stream_only") || accessRestrictedItem?.first?.lowercased() == "true"
+    }
 }
 
 struct ArchiveFileDTO: Decodable {
     let name: String
     let format: String?
+    /// „true“, wenn die Datei nicht öffentlich abrufbar ist (z. B. gesperrte FLAC-Originale).
+    let `private`: FlexibleString?
+    /// Bei abgeleiteten Dateien (z. B. MP3) der Name der Originaldatei (oft FLAC).
+    let original: StringOrArray?
     let title: StringOrArray?
     let track: StringOrArray?
     let length: StringOrArray?
@@ -151,7 +167,7 @@ public final class InternetArchiveClient: Sendable {
         )
 
         let files = (envelope.files ?? []).unwrapped()
-        let tracks = Self.playableTracks(from: files, identifier: identifier, album: album)
+        let tracks = Self.playableTracks(from: files, identifier: identifier, album: album, allowsDownload: !metadata.isStreamOnly)
         guard !tracks.isEmpty else {
             throw KlangError.notPlayable("Dieses Archiv-Element enthält keine abspielbaren Audiodateien.")
         }
@@ -166,22 +182,36 @@ public final class InternetArchiveClient: Sendable {
         Artwork(single: URL(string: "\(baseURL)/services/img/\(URL.encodePathComponent(identifier))"))
     }
 
-    static func playableTracks(from files: [ArchiveFileDTO], identifier: String, album: Album) -> [Track] {
+    /// - Parameter allowsDownload: `false` für Elemente, die nur gestreamt werden dürfen.
+    static func playableTracks(from allFiles: [ArchiveFileDTO], identifier: String, album: Album, allowsDownload: Bool = true) -> [Track] {
         let preferredFormats = ["VBR MP3", "MP3", "128Kbps MP3", "64Kbps MP3", "Flac", "24bit Flac", "Apple Lossless Audio"]
+        // Gesperrte Dateien („private“) sind nicht abrufbar.
+        let files = allFiles.filter { $0.`private`?.value.lowercased() != "true" }
         var chosen: [ArchiveFileDTO] = []
         for format in preferredFormats {
             chosen = files.filter { $0.format == format }
             if !chosen.isEmpty { break }
         }
+        let filesByName = Dictionary(files.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        func downloadURL(_ name: String) -> URL? {
+            let encodedPath = name
+                .split(separator: "/", omittingEmptySubsequences: false)
+                .map { URL.encodePathComponent(String($0)) }
+                .joined(separator: "/")
+            return URL(string: "\(baseURL)/download/\(URL.encodePathComponent(identifier))/\(encodedPath)")
+        }
         let tracks = chosen.map { file -> Track in
+            // Verlustfreies Original (z. B. FLAC hinter einer MP3-Ableitung), sofern abspielbar.
+            let losslessURL = file.original?.first
+                .flatMap { filesByName[$0] }
+                .flatMap { original -> URL? in
+                    guard let format = original.format, LosslessAudio.archiveFormats.contains(format) else { return nil }
+                    return downloadURL(original.name)
+                }
             let title = file.title?.first?.trimmingCharacters(in: .whitespacesAndNewlines)
             let trackNumber = file.track?.first
                 .flatMap { $0.split(separator: "/").first }
                 .flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-            let encodedPath = file.name
-                .split(separator: "/", omittingEmptySubsequences: false)
-                .map { URL.encodePathComponent(String($0)) }
-                .joined(separator: "/")
             let fileName = file.name.split(separator: "/").last.map(String.init) ?? file.name
             return Track(
                 source: .internetArchive,
@@ -193,13 +223,14 @@ public final class InternetArchiveClient: Sendable {
                 albumID: album.id,
                 duration: parseLength(file.length?.first),
                 artwork: album.artwork,
-                streamURL: URL(string: "\(baseURL)/download/\(URL.encodePathComponent(identifier))/\(encodedPath)"),
+                streamURL: downloadURL(file.name),
+                losslessStreamURL: losslessURL,
                 genre: album.genre,
                 releaseDate: album.releaseDate,
                 trackNumber: trackNumber,
                 license: album.license,
                 permalink: album.permalink,
-                isDownloadable: true
+                isDownloadable: allowsDownload
             )
         }
         return tracks.sorted { lhs, rhs in
