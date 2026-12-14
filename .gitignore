@@ -1,0 +1,14 @@
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+# SwiftPM
+.build/
+.swiftpm/
+Packages/KlangCore/.build/
+# macOS
+.DS_Store
