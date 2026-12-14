@@ -32,7 +32,9 @@ Die Entwicklungsumgebung war ein Linux-Container ohne Mac, ohne Xcode und ohne i
 
 - Der Kern (`KlangCore`) ist vollständig gebaut und getestet.
 - Die App-Dateien (SwiftUI, UIKit, AVFoundation, SwiftData) konnten nur mit `swiftc -parse` auf **Syntax** geprüft werden. Typen und API-Aufrufe sind nicht kompiliert worden.
+- Ersatzweise wurden alle Zugriffe auf App-Objekte, Initialisierer und Methoden-Labels per Skript mit den Deklarationen abgeglichen. Die Dateien mit dem höchsten Risiko (Player, Now Playing, Audio-Session, Downloads, Datei-Import, Menüs, Karten, Suche, Mediathek-Listen, Übertragung samt Spotify-Anmeldung) wurden zusätzlich von Hand auf Compiler-Fehler durchgesehen. Unsichere Sprachkonstrukte wurden mit dem Swift-Compiler unter Linux nachgestellt. Ergebnis: keine Fehler gefunden. Einen echten Build ersetzt das nicht.
 - Beim ersten Build in Xcode oder per GitHub Actions (`.github/workflows/ios-build.yml`) können deshalb noch Compiler-Fehler auftreten. Sie sollten sich jeweils mit wenigen Zeilen beheben lassen. Der Workflow zeigt sie im Schritt „Bauen“ und hängt das Log an.
+- Das Repository hat noch kein GitHub-Ziel (kein `origin`). Für den Workflow muss es zuerst auf GitHub hochgeladen werden.
 - Test auf dem iPhone-15-Simulator: Der Workflow baut die App, startet sie und prüft, dass sie nach dem Start noch läuft. Screenshots in hell und dunkel liegen als Artefakt bei.
 
 ## Bekannte Grenzen (bewusst so)
