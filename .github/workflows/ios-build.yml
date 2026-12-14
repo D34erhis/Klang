@@ -1,0 +1,173 @@
+name: iOS-Build
+
+# Baut Klang auf einem macOS-Runner, startet die App in einem iPhone-15-Simulator
+# (Screenshots hell/dunkel als Artefakt) und erzeugt eine unsignierte IPA,
+# die z. B. mit Sideloadly oder AltStore mit einer eigenen Apple-ID signiert werden kann.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    name: KlangCore-Tests
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Neueste stabile Xcode-Version wählen
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
+          [ -z "$XCODE" ] && XCODE=/Applications/Xcode.app
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Unit-Tests
+        working-directory: Packages/KlangCore
+        run: swift test
+
+  simulator:
+    name: App bauen und im iPhone-15-Simulator starten
+    runs-on: macos-latest
+    needs: core-tests
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Neueste stabile Xcode-Version wählen
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
+          [ -z "$XCODE" ] && XCODE=/Applications/Xcode.app
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: iPhone-15-Simulator anlegen
+        id: simulator
+        run: |
+          RUNTIME=$(xcrun simctl list runtimes available -j | python3 -c '
+          import json, sys
+          runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r.get("name", "").startswith("iOS")]
+          runtimes.sort(key=lambda r: [int(p) for p in r["version"].split(".") if p.isdigit()])
+          print(runtimes[-1]["identifier"] if runtimes else "")
+          ')
+          UDID=""
+          if [ -n "$RUNTIME" ]; then
+            UDID=$(xcrun simctl create "Klang iPhone 15" com.apple.CoreSimulator.SimDeviceType.iPhone-15 "$RUNTIME" || true)
+          fi
+          if [ -z "$UDID" ]; then
+            echo "iPhone 15 nicht verfügbar – nehme das erste verfügbare iPhone."
+            UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              if "iOS" in runtime:
+                  for device in devices:
+                      if device["name"].startswith("iPhone"):
+                          print(device["udid"]); sys.exit(0)
+          ')
+          fi
+          echo "Simulator: $UDID ($RUNTIME)"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Bauen
+        run: |
+          mkdir -p build
+          set +e
+          xcodebuild \
+            -project Klang.xcodeproj \
+            -scheme Klang \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "id=${{ steps.simulator.outputs.udid }}" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build > build/xcodebuild.log 2>&1
+          STATUS=$?
+          set -e
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build/xcodebuild.log || true
+          exit $STATUS
+
+      - name: Starten und Screenshots aufnehmen
+        run: |
+          UDID="${{ steps.simulator.outputs.udid }}"
+          APP=build/DerivedData/Build/Products/Debug-iphonesimulator/Klang.app
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p screenshots
+
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl launch "$UDID" de.klang.app
+          sleep 12
+          xcrun simctl io "$UDID" screenshot screenshots/start-hell.png
+
+          # Läuft die App nach dem Start noch? (Absturz = Fehler)
+          xcrun simctl spawn "$UDID" launchctl list | grep -q "de.klang.app" || { echo "Klang ist nach dem Start abgestürzt."; exit 1; }
+
+          xcrun simctl terminate "$UDID" de.klang.app || true
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl launch "$UDID" de.klang.app
+          sleep 10
+          xcrun simctl io "$UDID" screenshot screenshots/start-dunkel.png
+
+      - name: Screenshots hochladen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshots
+          path: |
+            screenshots/
+            build/xcodebuild.log
+          if-no-files-found: ignore
+
+  ipa:
+    name: Unsignierte IPA erzeugen
+    runs-on: macos-latest
+    needs: simulator
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Neueste stabile Xcode-Version wählen
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
+          [ -z "$XCODE" ] && XCODE=/Applications/Xcode.app
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Archivieren (ohne Signatur)
+        run: |
+          mkdir -p build
+          set +e
+          xcodebuild \
+            -project Klang.xcodeproj \
+            -scheme Klang \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/Klang.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive > build/archive.log 2>&1
+          STATUS=$?
+          set -e
+          grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" build/archive.log || true
+          [ $STATUS -eq 0 ] && test -d build/Klang.xcarchive/Products/Applications/Klang.app
+
+      - name: IPA packen
+        run: |
+          mkdir -p build/Payload
+          cp -R build/Klang.xcarchive/Products/Applications/Klang.app build/Payload/
+          cd build && zip -qry Klang-unsigniert.ipa Payload
+
+      - name: IPA hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: Klang-unsigniert-ipa
+          path: build/Klang-unsigniert.ipa

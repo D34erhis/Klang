@@ -1,0 +1,130 @@
+# Klang
+
+Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eigenem Design und ausschließlich legalen, frei verfügbaren Musikquellen. Klang hat kein Abo, keine Paywall, keine In-App-Käufe und keine Werbung.
+
+> **Stand:** Der Kern (`KlangCore`) ist unter Linux gebaut und getestet: 109 Tests, davon 13 Live-Tests gegen die echten Dienste. Die App-Oberfläche (SwiftUI) wurde ohne Mac geschrieben und nur auf Syntax geprüft. Der erste Build in Xcode bzw. per GitHub Actions kann deshalb noch Compiler-Fehler zeigen. Siehe [docs/STATUS.md](docs/STATUS.md).
+
+## Funktionen
+
+| Bereich | Was Klang kann |
+|---|---|
+| **Jetzt hören** | Persönliche Empfehlungen aus dem eigenen Verlauf, „Zuletzt gespielt“, Mixe, Sender-Empfehlungen |
+| **Entdecken** | Charts, Genres, Stimmungen, neue Musik, Playlists der Quellen |
+| **Radio** | Tausende Live-Sender (Radio Browser), Sender in deiner Nähe, Genres, Lieblingssender, Endlos-Sender zu einem Titel oder Künstler |
+| **Mediathek** | Eigene Playlists (bearbeiten, sortieren, Cover), Lieblingssongs, gespeicherte Alben, Künstler und Playlists, Verlauf, automatische Mixe, Import eigener Dateien, Offline-Downloads, **Mediathek-Übertragung** |
+| **Suchen** | Vorschläge während der Eingabe, Suchverlauf, Filter (Songs, Alben, Künstler, Playlists, Sender), Sortierung |
+| **Player** | Mini-Player mit Übergang zum Vollbild, Cover-Farben, Wiedergabe/Pause, Vor/Zurück, Zufall, Wiederholen, Fortschritt, Lautstärke, Warteschlange, Songtexte (sofern lizenziert), Schlaf-Timer, AirPlay/Bluetooth, **Lossless** |
+| **System** | Hintergrundwiedergabe, Sperrbildschirm und Kontrollzentrum, Dynamic Island (über „Jetzt läuft“), Kopfhörer-Steuerung, Unterbrechungen (Anrufe), Hell-/Dunkelmodus |
+
+### Musikquellen (alle frei und legal)
+
+- **Audius** – dezentrale Plattform, Künstler:innen stellen ihre Musik selbst kostenlos bereit
+- **Jamendo** – über 600.000 Creative-Commons-Titel; ohne Schlüssel über Openverse, mit kostenloser Client-ID ([devportal.jamendo.com](https://devportal.jamendo.com)) inkl. Alben, Künstlerseiten und Songtexten
+- **Internet Archive** – Live Music Archive, gemeinfreie Aufnahmen, Netlabels
+- **Openverse** – Suchmaschine für offen lizenzierte Werke
+- **Radio Browser** – freies Verzeichnis von Internetradiosendern
+- **Eigene Dateien** – MP3, AAC/M4A, FLAC, WAV, AIFF (über die Dateien-App oder „Teilen“)
+
+Klang verwendet **keine Apple-Music-API** und lädt keine geschützten Inhalte. Downloads gibt es nur für Titel, deren Lizenz es erlaubt. Songtexte stammen nur von Jamendo, aus eingebetteten Tags oder aus von dir importierten `.lrc`/`.txt`-Dateien.
+
+### Lossless-Audio
+
+- Verlustfreie FLAC-Wiedergabe in CD-Qualität (16 Bit/44,1 kHz), wo die Quelle sie anbietet: **Jamendo** sowie viele Aufnahmen im **Internet Archive**. Höhere Auflösungen werden als „Hi-Res Lossless“ angezeigt.
+- Eigene FLAC-, WAV- und AIFF-Dateien werden immer verlustfrei abgespielt.
+- Im Player erscheint die Kennzeichnung **Lossless**. Ein Tippen darauf zeigt Codec, Bittiefe, Abtastrate und ob das aktuelle Ausgabegerät verlustfrei wiedergibt.
+- Bei langsamer Verbindung wechselt Klang automatisch und ohne Unterbrechung auf Standardqualität. Über Mobilfunk ist Lossless nur aktiv, wenn du es einschaltest. Downloads in Lossless sind optional.
+- **Wichtig:** Bluetooth überträgt technisch bedingt immer verlustbehaftet (AAC/SBC), auch bei AirPods. Echtes Lossless gibt es über Kabel, einen USB-DAC oder den iPhone-Lautsprecher. AirPlay überträgt in CD-Qualität.
+
+### Bluetooth & Ausgabegeräte
+
+- Der Ausgabe-Knopf im Player zeigt das verbundene Gerät (AirPods, Beats, Lautsprecher, Auto, HomePod …) und öffnet die System-Auswahl für AirPlay und Bluetooth.
+- Unter der Lautstärke steht der Name des aktiven Geräts. Beim Verbinden erscheint ein kurzer Hinweis (abschaltbar).
+- Wird ein Kopfhörer getrennt, pausiert Klang. Auf Wunsch geht es weiter, wenn er innerhalb von 10 Minuten wieder verbunden wird (*Einstellungen › Ausgabe & Bluetooth*).
+- Bluetooth-Geräte koppelst du einmalig in den iOS-Einstellungen. Apps dürfen das Koppeln nicht selbst übernehmen.
+
+### Mediathek-Übertragung (Spotify, YouTube Music, SoundCloud)
+
+*Mediathek › + › Mediathek übertragen* oder *Einstellungen › Mediathek übertragen*.
+
+Klang liest nur Titelinformationen ein und sucht jeden Titel in den freien Quellen. **Gefunden wird nur, was dort legal verfügbar ist.** Kommerzielle Hits fehlen meist. Der Bericht zeigt deshalb genau, was gefunden wurde und was nicht. Für fehlende Titel startet die Lupe eine Suche nach ähnlicher Musik.
+
+| Dienst | Wege |
+|---|---|
+| **Spotify** | 1. Direkt verbinden: eigene Playlists und Lieblingssongs. Nötig ist eine kostenlose Developer-App mit Redirect-URI `klang://spotify-callback`. Spotify verlangt dafür beim App-Inhaber ein Premium-Konto. Fremde Playlists gibt Spotify nicht heraus.<br>2. Datenexport (*Konto › Datenschutz › Daten herunterladen*): die ZIP-Datei direkt auswählen, sie enthält Playlists, Lieblingssongs und Verlauf („Meistgehört“).<br>3. CSV aus Exportify, TuneMyMusic oder Soundiiz, oder einzelne Links. |
+| **YouTube Music** | Google Takeout („YouTube und YouTube Music“, Verlauf als JSON): ZIP-Datei oder entpackten Ordner auswählen. Titel zu Video-IDs ermittelt Klang über die öffentliche oEmbed-Schnittstelle. Einzelne Links lassen sich einfügen. |
+| **SoundCloud** | Track-Links einfügen (Titel und Interpret per oEmbed) oder CSV aus TuneMyMusic/Soundiiz. Die SoundCloud-API steht kostenlosen Apps nicht zur Verfügung. |
+| **Andere** | CSV, M3U/M3U8, PLS, Textlisten („Interpret – Titel“), ZIP-Archive |
+
+Playlists werden als eigene Playlists angelegt, Lieblingssongs als Favoriten markiert. Bei einer erneuten Übertragung ergänzt Klang bereits übertragene Playlists, statt sie doppelt anzulegen. „Nicht gefundene erneut suchen“ lohnt sich z. B. nach dem Hinterlegen einer Jamendo-Client-ID.
+
+## Datenschutz
+
+- Kein Konto, kein Tracking, keine Analyse-SDKs, keine Werbung.
+- Mediathek, Verlauf, Einstellungen und Übertragungsberichte liegen nur auf dem iPhone.
+- Schlüssel (Jamendo- und Spotify-Client-ID) liegen ausschließlich in der **iOS-Keychain**. Das Spotify-Zugriffstoken bleibt nur im Arbeitsspeicher. Die Anmeldung läuft in einem privaten Browserfenster (PKCE, kein Client-Secret).
+- Anfragen gehen direkt an die jeweilige Quelle. Dabei sehen die Dienste deine IP-Adresse und den Suchbegriff.
+- `PrivacyInfo.xcprivacy` (Privacy Manifest) ist enthalten.
+
+## Installation
+
+### Mit Mac (empfohlen)
+
+1. Xcode 16 oder neuer installieren (iOS-18-SDK oder neuer; mit Xcode 26 werden die Liquid-Glass-Effekte von iOS 26 genutzt).
+2. `Klang.xcodeproj` öffnen. Das lokale Paket `Packages/KlangCore` wird automatisch eingebunden.
+3. Unter *Signing & Capabilities* das eigene Team wählen. Bei Bedarf die Bundle-ID ändern (Standard: `de.klang.app`).
+4. Das Ziel **iPhone 15** (Simulator) oder ein eigenes iPhone wählen und mit ⌘R starten.
+
+### Ohne Mac (Windows): GitHub Actions + Sideloadly
+
+1. Das Projekt in ein eigenes GitHub-Repository hochladen.
+2. Der Workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) läuft auf einem macOS-Runner. Er führt die Tests aus, baut die App, startet sie in einem **iPhone-15-Simulator** (Screenshots hell und dunkel als Artefakt) und erzeugt eine **unsignierte IPA** (`Klang-unsigniert-ipa`).
+3. Die IPA mit [Sideloadly](https://sideloadly.io) oder AltStore und der eigenen Apple-ID auf das iPhone übertragen. Sideloadly kann die Bundle-ID automatisch anpassen.
+4. Mit einer kostenlosen Apple-ID läuft die Signatur nach **7 Tagen** ab. Danach die App erneut übertragen; die Daten bleiben dabei erhalten. Mit einem bezahlten Entwicklerkonto gilt sie ein Jahr.
+5. Auf dem iPhone unter *Einstellungen › Datenschutz & Sicherheit* den **Entwicklermodus** aktivieren und dem Entwicklerprofil unter *Allgemein › VPN & Geräteverwaltung* vertrauen.
+
+### Optional: Jamendo-Client-ID
+
+Ohne Schlüssel findet Klang Jamendo-Musik über Openverse. Mit einer kostenlosen Client-ID von [devportal.jamendo.com](https://devportal.jamendo.com) stehen die volle Suche, Alben, Künstlerseiten, Playlists und Songtexte zur Verfügung. Du trägst die ID unter *Einstellungen › Musikquellen › Jamendo-Zugang* ein, gespeichert wird sie in der Keychain.
+
+### Optional: Spotify direkt verbinden
+
+1. Auf [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) eine App anlegen (*Create app*).
+2. Als Redirect-URI `klang://spotify-callback` eintragen und „Web API“ wählen.
+3. Die Client-ID in Klang unter *Mediathek übertragen › Spotify › Mit Spotify verbinden* eintragen.
+
+Apps im Entwicklungsmodus erlaubt Spotify nur, wenn der Inhaber Spotify Premium hat, und nur für wenige freigeschaltete Nutzer. Ohne Premium nimmst du den Datenexport.
+
+## Tests
+
+```bash
+cd Packages/KlangCore
+swift test                                            # Unit-Tests (ohne Netzwerk)
+KLANG_LIVE_TESTS=1 swift test --filter LiveAPITests   # gegen die echten Dienste
+```
+
+Die Tests decken API-Clients und Decoding, Warteschlange (Zufall, Wiederholen), LRC-Songtexte, Suche und Ranking, Personalisierung, Lossless-Erkennung, CSV/JSON/M3U-Parser, Titelbereinigung, Abgleich, ZIP-Leser, PKCE (RFC-7636-Testvektor) und den Spotify-Client ab.
+
+## Architektur
+
+```
+Klang/                       App (SwiftUI, MVVM, @Observable, SwiftData)
+├── App/                     Einstieg, Dienste (DI), Router, Toasts
+├── DesignSystem/            Farben, Maße, Karten, Zeilen, Cover-Pipeline
+├── Features/                Jetzt hören, Entdecken, Radio, Mediathek, Suchen,
+│                            Player, Einstellungen, Übertragung
+├── Player/                  AVQueuePlayer-Steuerung, Audio-Session, Ausgabegeräte,
+│                            Formaterkennung, Sperrbildschirm, Songtexte
+├── Persistence/             SwiftData-Modelle, Mediathek, Einstellungen
+└── Services/                Downloads, Import, Netzwerk, Keychain, Dateien
+Packages/KlangCore/          Plattformunabhängiger Kern (nur Foundation, getestet)
+├── Providers/               Audius, Jamendo, Internet Archive, Openverse, Radio Browser
+├── Catalog/                 Zusammenführung der Quellen, Caching, Abgleich-Suche
+├── Transfer/                Parser, oEmbed, Abgleich, Spotify-Client, PKCE, ZIP
+└── …                        Modelle, Warteschlange, Suche, Songtexte, Personalisierung
+```
+
+Ausführlich: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).
+
+## Rechtliches
+
+Klang ist ein eigenständiges Projekt und nicht mit Apple, Spotify, Google/YouTube oder SoundCloud verbunden. Markennamen werden nur genannt, um Importwege zu beschreiben. Die Musik gehört den jeweiligen Künstler:innen. Lizenz und Quelle jedes Titels stehen in den Titelinfos.
