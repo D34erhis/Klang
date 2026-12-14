@@ -21,6 +21,7 @@ final class LibraryStore {
     private(set) var revision = 0
 
     private var insertsSincePrune = 0
+    @ObservationIgnored private var profileCache: (revision: Int, profile: ListeningProfile)?
     private static let historyLimit = 3000
     private static let recentLimit = 60
     private static let searchHistoryLimit = 40
@@ -223,6 +224,15 @@ final class LibraryStore {
         return ((try? context.fetch(descriptor)) ?? []).compactMap(\.item)
     }
 
+    /// Zuletzt gespeicherte Alben, Playlists, Künstler:innen und Sender (mit Datum).
+    func recentlySaved(limit: Int = 30) -> [(item: MusicItem, savedAt: Date)] {
+        var descriptor = FetchDescriptor<SavedItem>(sortBy: [SortDescriptor(\.savedAt, order: .reverse)])
+        descriptor.fetchLimit = limit
+        return ((try? context.fetch(descriptor)) ?? []).compactMap { saved in
+            saved.item.map { (item: $0, savedAt: saved.savedAt) }
+        }
+    }
+
     // MARK: - Zuletzt gespielt & Verlauf
 
     func recordRecent(_ origin: PlaybackOrigin) {
@@ -294,8 +304,14 @@ final class LibraryStore {
         return Array(tracks.uniqued(by: \.id).prefix(limit))
     }
 
+    /// Hörprofil (Top-Genres und -Künstler:innen); zwischengespeichert bis zur nächsten Änderung.
     func listeningProfile() -> ListeningProfile {
-        ListeningProfile.build(events: listeningEvents(limit: 800), favorites: favoriteTracks())
+        if let cache = profileCache, cache.revision == revision {
+            return cache.profile
+        }
+        let profile = ListeningProfile.build(events: listeningEvents(limit: 800), favorites: favoriteTracks())
+        profileCache = (revision, profile)
+        return profile
     }
 
     // MARK: - Eigene Playlists

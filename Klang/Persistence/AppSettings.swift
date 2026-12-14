@@ -116,7 +116,6 @@ final class AppSettings {
         static let recordHistory = "settings.recordHistory"
         static let animatedBackground = "settings.animatedBackground"
         static let downloadOverCellular = "settings.downloadOverCellular"
-        static let streamOverCellular = "settings.streamOverCellular"
         static let radioCountry = "settings.radioCountry"
         static let librarySections = "settings.librarySections"
         static let hiddenLibrarySections = "settings.hiddenLibrarySections"

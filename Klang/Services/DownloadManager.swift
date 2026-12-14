@@ -37,6 +37,12 @@ final class DownloadManager {
 
     var activeCount: Int { progress.count + pending.count }
 
+    /// Laufende und wartende Downloads (für die Anzeige in „Geladen“).
+    var activeTracks: [Track] {
+        let runningTracks = running.values.map { $0.track }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return runningTracks + pending
+    }
+
     func isDownloading(_ trackID: String) -> Bool {
         progress[trackID] != nil || pending.contains { $0.id == trackID }
     }

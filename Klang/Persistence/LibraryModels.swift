@@ -23,11 +23,13 @@ enum ModelCoding {
 }
 
 /// Woher eine Wiedergabe stammt (für „Zuletzt gespielt“).
-enum PlaybackOrigin: Codable, Hashable {
+enum PlaybackOrigin: Codable, Hashable, Identifiable {
     case item(MusicItem)
     case userPlaylist(id: UUID, name: String)
     case smartMix(SmartMix)
     case stationSeed(StationSeed)
+
+    var id: String { key }
 
     var key: String {
         switch self {
