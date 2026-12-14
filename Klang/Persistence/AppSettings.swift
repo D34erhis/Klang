@@ -120,6 +120,11 @@ final class AppSettings {
         static let librarySections = "settings.librarySections"
         static let hiddenLibrarySections = "settings.hiddenLibrarySections"
         static let didShowWelcome = "settings.didShowWelcome"
+        static let losslessStreaming = "settings.losslessStreaming"
+        static let losslessOnCellular = "settings.losslessOnCellular"
+        static let losslessDownloads = "settings.losslessDownloads"
+        static let resumeOnReconnect = "settings.resumeOnReconnect"
+        static let announceOutputChanges = "settings.announceOutputChanges"
     }
 
     private let defaults: UserDefaults
@@ -173,8 +178,47 @@ final class AppSettings {
         didSet { defaults.set(didShowWelcome, forKey: Keys.didShowWelcome) }
     }
 
+    /// Verlustfreie Versionen (FLAC) streamen, wenn die Quelle sie anbietet.
+    var losslessStreaming: Bool {
+        didSet { defaults.set(losslessStreaming, forKey: Keys.losslessStreaming) }
+    }
+
+    /// Lossless auch über Mobilfunk (etwa 5–10× mehr Daten).
+    var losslessOnCellular: Bool {
+        didSet { defaults.set(losslessOnCellular, forKey: Keys.losslessOnCellular) }
+    }
+
+    /// Downloads in verlustfreier Qualität speichern (deutlich mehr Speicherplatz).
+    var losslessDownloads: Bool {
+        didSet { defaults.set(losslessDownloads, forKey: Keys.losslessDownloads) }
+    }
+
+    /// Wiedergabe fortsetzen, wenn Kopfhörer oder Lautsprecher kurz nach dem Trennen wieder verbunden werden.
+    var resumeOnReconnect: Bool {
+        didSet { defaults.set(resumeOnReconnect, forKey: Keys.resumeOnReconnect) }
+    }
+
+    /// Kurzer Hinweis, wenn ein Bluetooth-/AirPlay-Gerät verbunden wird.
+    var announceOutputChanges: Bool {
+        didSet { defaults.set(announceOutputChanges, forKey: Keys.announceOutputChanges) }
+    }
+
+    /// Darf gerade verlustfrei gestreamt werden?
+    func allowsLosslessStreaming(onExpensiveNetwork isExpensive: Bool) -> Bool {
+        losslessStreaming && (!isExpensive || losslessOnCellular)
+    }
+
     /// Ist eine Jamendo-Client-ID hinterlegt? (Der Schlüssel selbst liegt nur in der Keychain.)
     private(set) var hasJamendoKey: Bool
+
+    /// Ist eine Spotify-Client-ID für die Mediathek-Übertragung hinterlegt? (Nur in der Keychain.)
+    private(set) var hasSpotifyClientID: Bool
+
+    /// Speichert oder entfernt die Spotify-Client-ID (Keychain).
+    func setSpotifyClientID(_ clientID: String?) {
+        CredentialStore.shared.spotifyClientID = clientID
+        hasSpotifyClientID = CredentialStore.shared.spotifyClientID != nil
+    }
 
     /// Speichert oder entfernt die Jamendo-Client-ID (Keychain) und leert die Katalog-Caches.
     func setJamendoClientID(_ clientID: String?) {
@@ -207,7 +251,13 @@ final class AppSettings {
         librarySectionOrder = storedOrder + missing
         hiddenLibrarySections = Set((defaults.stringArray(forKey: Keys.hiddenLibrarySections) ?? []).compactMap(LibrarySection.init(rawValue:)))
         didShowWelcome = defaults.bool(forKey: Keys.didShowWelcome)
+        losslessStreaming = defaults.object(forKey: Keys.losslessStreaming) as? Bool ?? true
+        losslessOnCellular = defaults.object(forKey: Keys.losslessOnCellular) as? Bool ?? false
+        losslessDownloads = defaults.object(forKey: Keys.losslessDownloads) as? Bool ?? false
+        resumeOnReconnect = defaults.object(forKey: Keys.resumeOnReconnect) as? Bool ?? false
+        announceOutputChanges = defaults.object(forKey: Keys.announceOutputChanges) as? Bool ?? true
         hasJamendoKey = CredentialStore.shared.jamendoClientID != nil
+        hasSpotifyClientID = CredentialStore.shared.spotifyClientID != nil
     }
 
     var visibleLibrarySections: [LibrarySection] {

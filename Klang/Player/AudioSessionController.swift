@@ -11,6 +11,8 @@ final class AudioSessionController {
         case interruptionEnded(shouldResume: Bool)
         /// Kopfhörer/Lautsprecher wurde getrennt → Wiedergabe anhalten.
         case outputDeviceRemoved
+        /// Neues Ausgabegerät verbunden (Bluetooth, Kabel, AirPlay).
+        case outputDeviceAdded
         /// Mediendienste wurden neu gestartet → Session neu einrichten.
         case mediaServicesReset
     }
@@ -56,6 +58,8 @@ final class AudioSessionController {
                 guard let reasonValue, let reason = AVAudioSession.RouteChangeReason(rawValue: reasonValue) else { return }
                 if reason == .oldDeviceUnavailable {
                     self?.onEvent?(.outputDeviceRemoved)
+                } else if reason == .newDeviceAvailable {
+                    self?.onEvent?(.outputDeviceAdded)
                 }
             }
         })
@@ -97,6 +101,24 @@ final class AudioSessionController {
         } catch {
             print("Klang: Audio-Session konnte nicht aktiviert werden: \(error)")
         }
+    }
+
+    /// Bevorzugte Abtastrate passend zum Titel (z. B. 44,1 kHz für CD-Qualität oder 96 kHz an einem USB-DAC),
+    /// damit iOS nicht unnötig umrechnet. Das System entscheidet, ob die Hardware sie unterstützt.
+    func preferSampleRate(_ rate: Double) {
+        guard rate >= 8_000 else { return }
+        let session = AVAudioSession.sharedInstance()
+        guard abs(session.preferredSampleRate - rate) > 1 else { return }
+        do {
+            try session.setPreferredSampleRate(rate)
+        } catch {
+            print("Klang: Abtastrate \(rate) Hz nicht möglich: \(error)")
+        }
+    }
+
+    /// Tatsächliche Abtastrate der Ausgabe.
+    var outputSampleRate: Double {
+        AVAudioSession.sharedInstance().sampleRate
     }
 
     /// Aktuelle Lautstärke des Systems (0…1).

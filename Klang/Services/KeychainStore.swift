@@ -42,28 +42,40 @@ final class CredentialStore: @unchecked Sendable {
     static let shared = CredentialStore()
 
     private let lock = NSLock()
-    private var cachedJamendoID: String?
-    private var hasLoadedJamendoID = false
+    private var cache: [String: String?] = [:]
     private static let jamendoAccount = "jamendo.clientID"
+    private static let spotifyAccount = "spotify.clientID"
 
+    /// Jamendo-Client-ID (für die Jamendo-API).
     var jamendoClientID: String? {
-        get {
-            lock.lock()
-            defer { lock.unlock() }
-            if !hasLoadedJamendoID {
-                cachedJamendoID = KeychainStore.string(for: Self.jamendoAccount)
-                hasLoadedJamendoID = true
-            }
-            return cachedJamendoID
+        get { value(for: Self.jamendoAccount) }
+        set { setValue(newValue, for: Self.jamendoAccount) }
+    }
+
+    /// Client-ID einer eigenen Spotify-Developer-App (nur für die Mediathek-Übertragung).
+    /// Das Zugriffstoken selbst wird nie gespeichert.
+    var spotifyClientID: String? {
+        get { value(for: Self.spotifyAccount) }
+        set { setValue(newValue, for: Self.spotifyAccount) }
+    }
+
+    private func value(for account: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cached = cache[account] {
+            return cached
         }
-        set {
-            let trimmed = newValue?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
-            lock.lock()
-            cachedJamendoID = value
-            hasLoadedJamendoID = true
-            lock.unlock()
-            KeychainStore.set(value, for: Self.jamendoAccount)
-        }
+        let loaded = KeychainStore.string(for: account)
+        cache[account] = .some(loaded)
+        return loaded
+    }
+
+    private func setValue(_ newValue: String?, for account: String) {
+        let trimmed = newValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        lock.lock()
+        cache[account] = .some(value)
+        lock.unlock()
+        KeychainStore.set(value, for: account)
     }
 }

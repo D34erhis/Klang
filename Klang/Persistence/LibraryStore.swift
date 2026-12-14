@@ -139,6 +139,27 @@ final class LibraryStore {
         return record.isFavorite
     }
 
+    /// Markiert mehrere Titel als Lieblingssongs (ohne bestehende Favoriten umzuschalten),
+    /// z. B. bei der Übertragung gelikter Titel aus einem anderen Dienst.
+    /// - Returns: Anzahl neu favorisierter Titel.
+    @discardableResult
+    func addToFavorites(_ tracks: [Track]) -> Int {
+        guard !tracks.isEmpty else { return 0 }
+        let now = Date()
+        var added = 0
+        for track in tracks {
+            let record = upsert(track)
+            markInLibrary(record, at: now)
+            guard !record.isFavorite else { continue }
+            record.isFavorite = true
+            record.favoritedAt = now
+            favoriteIDs.insert(track.id)
+            added += 1
+        }
+        commit()
+        return added
+    }
+
     /// Alle Titel der Mediathek (neueste zuerst).
     func libraryRecords() -> [LibraryTrack] {
         let descriptor = FetchDescriptor<LibraryTrack>(

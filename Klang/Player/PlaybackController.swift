@@ -42,6 +42,10 @@ final class PlaybackController {
     private(set) var sleepTimerEnd: Date?
     /// Schlaf-Timer „Ende des Titels“.
     private(set) var stopAfterCurrentTrack = false
+    /// Technisches Format des aktuellen Titels (Codec, Bittiefe, Abtastrate).
+    private(set) var currentFormat: AudioFormatInfo?
+    /// Lossless wurde wegen einer zu langsamen Verbindung für diese Sitzung pausiert.
+    private(set) var isLosslessPausedForSession = false
 
     // MARK: - Abhängigkeiten
 
@@ -79,6 +83,13 @@ final class PlaybackController {
     /// Möchte die Nutzerin/der Nutzer gerade Musik hören? (für das Fortsetzen nach Anrufen)
     @ObservationIgnored private var wantsPlayback = false
     @ObservationIgnored private var pausedAt: Date?
+    /// Titel, deren verlustfreie Variante in dieser Sitzung nicht funktioniert hat.
+    @ObservationIgnored private var losslessFailedTrackIDs: Set<String> = []
+    @ObservationIgnored private var losslessStallFallbacks = 0
+    @ObservationIgnored private var losslessStallTask: Task<Void, Never>?
+    @ObservationIgnored private var formatTask: Task<Void, Never>?
+    /// Zeitpunkt, zu dem die Wiedergabe wegen eines getrennten Geräts angehalten wurde.
+    @ObservationIgnored private var pausedByRouteChangeAt: Date?
 
     init(library: LibraryStore, settings: AppSettings, catalog: MusicCatalog, toasts: ToastCenter, network: NetworkMonitor) {
         self.library = library
@@ -273,6 +284,7 @@ final class PlaybackController {
         isPlaying = true
         wantsPlayback = true
         pausedAt = nil
+        pausedByRouteChangeAt = nil
         publishTime()
     }
 
@@ -485,12 +497,94 @@ final class PlaybackController {
     }
 
     private func makeItem(for track: Track) -> AVPlayerItem? {
-        guard let url = library.playbackURL(for: track) else { return nil }
-        if !url.isFileURL && !network.isOnline {
+        guard let baseURL = library.playbackURL(for: track) else { return nil }
+        if !baseURL.isFileURL && !network.isOnline {
             return nil
         }
+        var url = baseURL
+        var isLosslessVariant = false
+        if !baseURL.isFileURL, let losslessURL = losslessURL(for: track) {
+            url = losslessURL
+            isLosslessVariant = true
+        }
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: url.isFileURL])
-        return AVPlayerItem(asset: asset)
+        return KlangPlayerItem(asset: asset, trackID: track.id, isLosslessVariant: isLosslessVariant)
+    }
+
+    /// Verlustfreie Adresse, wenn die Einstellungen es erlauben und sie in dieser Sitzung nicht gescheitert ist.
+    private func losslessURL(for track: Track) -> URL? {
+        guard !isLosslessPausedForSession,
+              settings.allowsLosslessStreaming(onExpensiveNetwork: network.isExpensive),
+              !losslessFailedTrackIDs.contains(track.id)
+        else { return nil }
+        return track.resolvedLosslessURL
+    }
+
+    /// Spielt den Titel in Standardqualität weiter (Lossless-Variante defekt oder Verbindung zu langsam).
+    private func fallBackToStandardQuality(for item: KlangPlayerItem, notify: Bool) {
+        losslessFailedTrackIDs.insert(item.trackID)
+        if item === preloadedItem {
+            removePreloaded()
+            preloadNext()
+            return
+        }
+        guard item === activeItem, let entry = queue.current, entry.track.id == item.trackID else { return }
+        let position = currentTime
+        let resume = wantsPlayback
+        let recorded = hasRecordedPlay
+        load(entry: entry, startAt: position, playWhenReady: resume)
+        hasRecordedPlay = recorded
+        if notify {
+            toasts.show(
+                isLosslessPausedForSession
+                    ? "Lossless pausiert – die Verbindung ist zu langsam"
+                    : "Verbindung zu langsam für Lossless – weiter in Standardqualität",
+                symbol: "waveform"
+            )
+        }
+    }
+
+    /// Nach Änderungen an den Lossless-Einstellungen wieder alles erlauben.
+    func resetLosslessState() {
+        losslessFailedTrackIDs.removeAll()
+        losslessStallFallbacks = 0
+        isLosslessPausedForSession = false
+        preloadNext()
+    }
+
+    /// Bricht Lossless ab, wenn der Stream zu lange puffert.
+    private func watchLosslessStall() {
+        guard isBuffering, let item = activeItem as? KlangPlayerItem, item.isLosslessVariant else {
+            losslessStallTask?.cancel()
+            losslessStallTask = nil
+            return
+        }
+        guard losslessStallTask == nil else { return }
+        losslessStallTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 9_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.losslessStallTask = nil
+            guard self.isBuffering, self.activeItem === item else { return }
+            self.losslessStallFallbacks += 1
+            if self.losslessStallFallbacks >= 2 {
+                self.isLosslessPausedForSession = true
+            }
+            self.fallBackToStandardQuality(for: item, notify: true)
+        }
+    }
+
+    /// Liest Codec und Auflösung des aktiven Titels aus.
+    private func inspectFormat(of item: AVPlayerItem) {
+        formatTask?.cancel()
+        let asset = item.asset
+        formatTask = Task { [weak self] in
+            let info = await AudioFormatInspector.inspect(asset)
+            guard !Task.isCancelled, let self, self.activeItem === item else { return }
+            self.currentFormat = info
+            if let info, info.isLossless {
+                self.audioSession.preferSampleRate(info.sampleRate)
+            }
+        }
     }
 
     /// Lädt einen Eintrag als aktuellen Titel (ersetzt alles im Player).
@@ -510,6 +604,7 @@ final class PlaybackController {
         duration = entry.track.duration ?? 0
         hasRecordedPlay = false
         pendingSeek = time > 1 ? time : nil
+        currentFormat = nil
 
         activeItem = item
         activeEntryID = entry.id
@@ -709,6 +804,7 @@ final class PlaybackController {
         streamTitle = nil
         currentTime = 0
         duration = 0
+        currentFormat = nil
 
         guard network.isOnline else {
             isPlaying = false
@@ -821,6 +917,7 @@ final class PlaybackController {
             isPlaying = false
         }
         publishTime()
+        watchLosslessStall()
     }
 
     private func handleStatusChange(of item: AVPlayerItem) {
@@ -836,6 +933,9 @@ final class PlaybackController {
                 duration = itemDuration
                 updateNowPlayingContent()
             }
+            if mode == .tracks {
+                inspectFormat(of: item)
+            }
         case .failed:
             handleFailure(of: item)
         default:
@@ -844,6 +944,12 @@ final class PlaybackController {
     }
 
     private func handleFailure(of item: AVPlayerItem) {
+        if let klangItem = item as? KlangPlayerItem, klangItem.isLosslessVariant,
+           klangItem === activeItem || klangItem === preloadedItem {
+            // Verlustfreie Variante nicht abspielbar → dieselbe Stelle in Standardqualität.
+            fallBackToStandardQuality(for: klangItem, notify: false)
+            return
+        }
         if item === preloadedItem {
             // Der vorgeladene Titel ist defekt: entfernen; beim Übergang wird er übersprungen.
             removePreloaded()
@@ -934,11 +1040,13 @@ final class PlaybackController {
         currentTime = 0
         duration = entry.track.duration ?? 0
         hasRecordedPlay = false
+        currentFormat = nil
         if let item = activeItem, item.status == .readyToPlay {
             let seconds = item.duration.seconds
             if seconds.isFinite, seconds > 0 {
                 duration = seconds
             }
+            inspectFormat(of: item)
         }
         updateNowPlayingContent()
         loadArtwork(url: entry.track.artwork?.url(forPointSize: 400))
@@ -994,7 +1102,16 @@ final class PlaybackController {
             }
             wasPlayingBeforeInterruption = false
         case .outputDeviceRemoved:
+            let wasPlaying = wantsPlayback
             pause()
+            pausedByRouteChangeAt = wasPlaying ? Date() : nil
+        case .outputDeviceAdded:
+            // Optional: weiterspielen, wenn das Gerät innerhalb von 10 Minuten wieder verbunden wird.
+            if settings.resumeOnReconnect, hasContent, !isPlaying,
+               let pausedAt = pausedByRouteChangeAt, Date().timeIntervalSince(pausedAt) < 600 {
+                play()
+            }
+            pausedByRouteChangeAt = nil
         case .mediaServicesReset:
             let wasPlaying = isPlaying
             if mode == .radio, let station = currentStation {
@@ -1183,5 +1300,18 @@ final class StreamMetadataReceiver: NSObject, AVPlayerItemMetadataOutputPushDele
                 callback(value)
             }
         }
+    }
+}
+
+
+/// Player-Eintrag mit Zusatzinformationen (z. B. ob die verlustfreie Variante gespielt wird).
+final class KlangPlayerItem: AVPlayerItem {
+    let trackID: String
+    let isLosslessVariant: Bool
+
+    init(asset: AVAsset, trackID: String, isLosslessVariant: Bool) {
+        self.trackID = trackID
+        self.isLosslessVariant = isLosslessVariant
+        super.init(asset: asset, automaticallyLoadedAssetKeys: nil)
     }
 }

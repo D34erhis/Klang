@@ -17,7 +17,9 @@ final class DownloadManager {
     private let toasts: ToastCenter
     private let delegate: DownloadSessionDelegate
     private let session: URLSession
-    private var running: [Int: (task: URLSessionDownloadTask, track: Track)] = [:]
+    private var running: [Int: (task: URLSessionDownloadTask, track: Track, isLossless: Bool)] = [:]
+    /// Titel, deren verlustfreie Datei nicht geladen werden konnte (→ Standardqualität).
+    private var standardQualityOnly: Set<String> = []
     private let maxConcurrent = 3
 
     init(library: LibraryStore, settings: AppSettings, network: NetworkMonitor, toasts: ToastCenter) {
@@ -109,11 +111,15 @@ final class DownloadManager {
     private func startNext() {
         while running.count < maxConcurrent, !pending.isEmpty {
             let track = pending.removeFirst()
-            guard let url = track.streamURL else { continue }
+            // Verlustfrei laden, wenn eingestellt und von der Quelle angeboten.
+            let losslessURL = settings.losslessDownloads && !standardQualityOnly.contains(track.id)
+                ? track.resolvedLosslessURL
+                : nil
+            guard let url = losslessURL ?? track.streamURL else { continue }
             var request = URLRequest(url: url)
             request.allowsExpensiveNetworkAccess = settings.downloadOverCellular
             let task = session.downloadTask(with: request)
-            running[task.taskIdentifier] = (task, track)
+            running[task.taskIdentifier] = (task, track, losslessURL != nil)
             progress[track.id] = 0
             task.resume()
         }
@@ -150,6 +156,12 @@ final class DownloadManager {
         }
 
         if let urlError = error as? URLError, urlError.code == .cancelled {
+            return
+        }
+        if entry.isLossless {
+            // Verlustfreie Datei nicht verfügbar → in Standardqualität laden.
+            standardQualityOnly.insert(entry.track.id)
+            pending.insert(entry.track, at: 0)
             return
         }
         toasts.showError("Download von „\(entry.track.title)“ fehlgeschlagen.")
@@ -232,7 +244,13 @@ final class DownloadSessionDelegate: NSObject, URLSessionDownloadDelegate, @unch
         case "audio/aiff", "audio/x-aiff": return "aiff"
         default:
             let ext = url?.pathExtension.lowercased() ?? ""
-            return ["mp3", "m4a", "aac", "flac", "wav", "aiff", "aif", "caf"].contains(ext) ? ext : "mp3"
+            if ["mp3", "m4a", "aac", "flac", "wav", "aiff", "aif", "caf"].contains(ext) { return ext }
+            // Jamendo: Format steht im Query-Parameter („format=flac“)
+            if let format = url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })?
+                .queryItems?.first(where: { $0.name == "format" })?.value?.lowercased(), format == "flac" {
+                return "flac"
+            }
+            return "mp3"
         }
     }
 }

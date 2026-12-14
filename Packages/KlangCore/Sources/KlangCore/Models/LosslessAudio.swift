@@ -38,9 +38,16 @@ public enum LosslessAudio {
 }
 
 extension Track {
+    /// Verlustfreie Stream-Adresse – auch für ältere gespeicherte Jamendo-Titel ohne eigenes Feld.
+    public var resolvedLosslessURL: URL? {
+        if let losslessStreamURL { return losslessStreamURL }
+        guard source == .jamendo || source == .openverse else { return nil }
+        return LosslessAudio.jamendoFLACURL(for: streamURL)
+    }
+
     /// Gibt es diesen Titel verlustfrei (eigene Lossless-Adresse, verlustfreier Stream oder lokale Datei)?
     public var hasLosslessSource: Bool {
-        losslessStreamURL != nil
+        resolvedLosslessURL != nil
             || LosslessAudio.isLosslessFile(streamURL)
             || LosslessAudio.isLosslessFileName(localFileName)
     }

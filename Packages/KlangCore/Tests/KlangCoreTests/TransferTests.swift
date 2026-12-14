@@ -556,6 +556,13 @@ final class LosslessAudioTests: XCTestCase {
         XCTAssertTrue(LosslessAudio.isLosslessFileName("aufnahme.wav"))
         let track = Track(source: .local, sourceID: "1", title: "T", artistName: "A", localFileName: "lied.flac")
         XCTAssertTrue(track.hasLosslessSource)
+        // Ältere gespeicherte Jamendo-Titel ohne eigenes Feld
+        let legacy = Track(source: .jamendo, sourceID: "9", title: "T", artistName: "A",
+                           streamURL: URL(string: "https://prod-1.storage.jamendo.com/?trackid=9&format=mp31"))
+        XCTAssertEqual(legacy.resolvedLosslessURL?.absoluteString, "https://prod-1.storage.jamendo.com/?trackid=9&format=flac")
+        let audius = Track(source: .audius, sourceID: "1", title: "T", artistName: "A", streamURL: URL(string: "https://example.com/a.mp3"))
+        XCTAssertNil(audius.resolvedLosslessURL)
+        XCTAssertFalse(audius.hasLosslessSource)
     }
 
     func testInternetArchiveOriginalFLACBecomesLosslessURL() throws {
@@ -607,5 +614,100 @@ final class LosslessAudioTests: XCTestCase {
         let decoded = try JSONDecoder().decode(Track.self, from: legacy)
         XCTAssertNil(decoded.losslessStreamURL)
         XCTAssertEqual(decoded.title, "Lied")
+    }
+}
+
+final class ZipArchiveTests: XCTestCase {
+    private func le16(_ value: Int) -> Data {
+        var raw = UInt16(value).littleEndian
+        return Data(bytes: &raw, count: 2)
+    }
+
+    private func le32(_ value: Int) -> Data {
+        var raw = UInt32(value).littleEndian
+        return Data(bytes: &raw, count: 4)
+    }
+
+    /// Minimaler ZIP-Schreiber für Testdaten (CRC wird vom Leser nicht geprüft).
+    private func makeZip(_ files: [(name: String, data: Data, method: Int, size: Int)]) throws -> URL {
+        var archive = Data()
+        var central = Data()
+        for file in files {
+            let offset = archive.count
+            let name = Data(file.name.utf8)
+            archive += le32(0x0403_4B50) + le16(20) + le16(0x0800) + le16(file.method) + le16(0) + le16(0)
+            archive += le32(0) + le32(file.data.count) + le32(file.size) + le16(name.count) + le16(0) + name + file.data
+            central += le32(0x0201_4B50) + le16(20) + le16(20) + le16(0x0800) + le16(file.method) + le16(0) + le16(0)
+            central += le32(0) + le32(file.data.count) + le32(file.size) + le16(name.count) + le16(0) + le16(0)
+            central += le16(0) + le16(0) + le32(0) + le32(offset) + name
+        }
+        let centralOffset = archive.count
+        archive += central
+        archive += le32(0x0605_4B50) + le16(0) + le16(0) + le16(files.count) + le16(files.count)
+        archive += le32(central.count) + le32(centralOffset) + le16(0)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("klang-test-\(UUID().uuidString).zip")
+        try archive.write(to: url)
+        return url
+    }
+
+    func testReadsStoredEntriesAndFiltersIrrelevantFiles() throws {
+        let playlist = Data(#"{"playlists":[{"name":"Roadtrip","items":[{"track":{"trackName":"Song","artistName":"Band","albumName":"LP"}}]}]}"#.utf8)
+        let library = Data(#"{"tracks":[{"artist":"Band","album":"LP","track":"Lieblingslied"}]}"#.utf8)
+        let userdata = Data(#"{"username":"x"}"#.utf8)
+        let url = try makeZip([
+            ("Spotify Account Data/", Data(), 0, 0),
+            ("Spotify Account Data/Playlist1.json", playlist, 0, playlist.count),
+            ("Spotify Account Data/YourLibrary.json", library, 0, library.count),
+            ("Spotify Account Data/Userdata.json", userdata, 0, userdata.count),
+            ("__MACOSX/Spotify Account Data/._Playlist1.json", Data([0, 1]), 0, 2)
+        ])
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        XCTAssertTrue(ZipArchive.isZipFile(url))
+        let archive = try ZipArchive(url: url)
+        XCTAssertEqual(archive.entries.count, 5)
+        XCTAssertEqual(try archive.data(for: archive.entries[1], inflater: nil), playlist)
+
+        let result = TransferFileParser.parseArchive(archive, archiveName: "my_spotify_data.zip", service: .spotify, inflater: nil).finalized()
+        XCTAssertEqual(result.playlists.map(\.name).sorted(), ["Lieblingssongs", "Roadtrip"])
+        XCTAssertTrue(result.warnings.isEmpty, "\(result.warnings)")
+    }
+
+    func testDeflatedEntriesUseInflater() throws {
+        let compressed = Data([1, 2, 3, 4])
+        let url = try makeZip([("Takeout/YouTube and YouTube Music/playlists/Mix-videos.csv", compressed, 8, 64)])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let archive = try ZipArchive(url: url)
+        var received: (Data, Int)?
+        let csv = Data("Video ID,Playlist Video Creation Timestamp\ndQw4w9WgXcQ,2024-01-01\n".utf8)
+        let result = TransferFileParser.parseArchive(archive, archiveName: "takeout.zip", service: .youtubeMusic, inflater: { data, size in
+            received = (data, size)
+            return csv
+        })
+        XCTAssertEqual(received?.0, compressed)
+        XCTAssertEqual(received?.1, 64)
+        XCTAssertEqual(result.playlists.first?.name, "Mix")
+        XCTAssertEqual(result.playlists.first?.entries.first?.youtubeVideoID, "dQw4w9WgXcQ")
+    }
+
+    func testRejectsNonZipFiles() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("klang-test-\(UUID().uuidString).zip")
+        try Data("keine zip-datei".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertFalse(ZipArchive.isZipFile(url))
+        XCTAssertThrowsError(try ZipArchive(url: url))
+    }
+
+    func testRelevantImportPaths() {
+        XCTAssertTrue(TransferFileParser.isRelevantImportPath("Takeout/YouTube and YouTube Music/playlists/Party-videos.csv"))
+        XCTAssertTrue(TransferFileParser.isRelevantImportPath("Takeout/YouTube and YouTube Music/music (library and uploads)/music library songs.csv"))
+        XCTAssertTrue(TransferFileParser.isRelevantImportPath("Takeout/YouTube and YouTube Music/history/watch-history.json"))
+        XCTAssertFalse(TransferFileParser.isRelevantImportPath("Takeout/YouTube and YouTube Music/subscriptions/subscriptions.csv"))
+        XCTAssertFalse(TransferFileParser.isRelevantImportPath("Takeout/YouTube and YouTube Music/playlists/playlists.csv"))
+        XCTAssertFalse(TransferFileParser.isRelevantImportPath("Takeout/YouTube and YouTube Music/videos/videos.csv"))
+        XCTAssertTrue(TransferFileParser.isRelevantImportPath("Spotify Extended Streaming History/Streaming_History_Audio_2023.json"))
+        XCTAssertFalse(TransferFileParser.isRelevantImportPath("Spotify Account Data/Inferences.json"))
+        XCTAssertTrue(TransferFileParser.isRelevantImportPath("exportify/road_trip.csv"))
+        XCTAssertFalse(TransferFileParser.isRelevantImportPath("Spotify Account Data/Read Me First.pdf"))
     }
 }
