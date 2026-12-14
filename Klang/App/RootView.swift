@@ -117,6 +117,8 @@ struct SheetContent: View {
         case .welcome:
             WelcomeView()
                 .interactiveDismissDisabled()
+        case .libraryTransfer:
+            LibraryTransferView()
         }
     }
 }

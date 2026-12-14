@@ -78,30 +78,36 @@ struct PlaybackScrubber: View {
                 }
             )
             .disabled(!player.canSeek)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Wiedergabeposition")
+            .accessibilityValue("\(KlangFormat.duration(elapsed)) von \(KlangFormat.duration(player.duration))")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: player.skip(by: 15)
+                case .decrement: player.skip(by: -15)
+                @unknown default: break
+                }
+            }
 
             HStack {
                 Text(KlangFormat.duration(elapsed))
+                    .accessibilityHidden(true)
                 Spacer()
                 if player.isBuffering {
                     ProgressView()
                         .controlSize(.mini)
                         .tint(.white)
+                } else if let format = player.currentFormat, format.isLossless {
+                    AudioQualityBadge(format: format)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
                 Spacer()
                 Text("-" + KlangFormat.duration(max(player.duration - elapsed, 0)))
+                    .accessibilityHidden(true)
             }
             .font(.caption.monospacedDigit().weight(.medium))
             .foregroundStyle(.white.opacity(isScrubbing ? 0.9 : 0.55))
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Wiedergabeposition")
-        .accessibilityValue("\(KlangFormat.duration(elapsed)) von \(KlangFormat.duration(player.duration))")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: player.skip(by: 15)
-            case .decrement: player.skip(by: -15)
-            @unknown default: break
-            }
+            .animation(.snappy, value: player.currentFormat)
         }
     }
 }

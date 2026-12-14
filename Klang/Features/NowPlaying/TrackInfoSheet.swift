@@ -6,6 +6,7 @@ struct TrackInfoSheet: View {
     let track: Track
     @Environment(\.dismiss) private var dismiss
     @Environment(LibraryStore.self) private var library
+    @Environment(PlaybackController.self) private var player
 
     var body: some View {
         NavigationStack {
@@ -87,10 +88,27 @@ struct TrackInfoSheet: View {
                     Text(track.source.licenseSummary)
                 }
 
+                Section {
+                    if player.isCurrent(track), let format = player.currentFormat {
+                        InfoRow(title: "Wiedergabe", value: format.summary)
+                        InfoRow(title: "Kanäle", value: channelText(format.channels))
+                    }
+                    InfoRow(title: "Lossless", value: losslessText)
+                } header: {
+                    Text("Audioqualität")
+                } footer: {
+                    if track.resolvedLosslessURL != nil {
+                        Text("Klang spielt die verlustfreie Fassung, wenn „Lossless-Audio“ in den Einstellungen aktiv ist und die Verbindung schnell genug ist.")
+                    }
+                }
+
                 if let record = library.record(for: track.id), let downloadedAt = record.downloadedAt {
                     Section("Offline verfügbar") {
                         InfoRow(title: "Geladen am", value: KlangFormat.longDate(downloadedAt))
                         InfoRow(title: "Größe", value: KlangFormat.fileSize(record.downloadSize))
+                        if let fileType = library.downloadedFileURL(for: track.id)?.pathExtension, !fileType.isEmpty {
+                            InfoRow(title: "Format", value: fileType.uppercased())
+                        }
                     }
                 }
             }
@@ -103,6 +121,24 @@ struct TrackInfoSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private var losslessText: String {
+        if track.isLocal {
+            return LosslessAudio.isLosslessFileName(track.localFileName) ? "Ja – verlustfreie Datei" : "Nein – komprimierte Datei"
+        }
+        if track.resolvedLosslessURL != nil || LosslessAudio.isLosslessFile(track.streamURL) {
+            return "Verfügbar (FLAC)"
+        }
+        return "Nicht verfügbar"
+    }
+
+    private func channelText(_ channels: Int) -> String {
+        switch channels {
+        case 1: return "Mono"
+        case 2: return "Stereo"
+        default: return "\(channels)"
+        }
     }
 
     private var offlineText: String {

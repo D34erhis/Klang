@@ -16,6 +16,8 @@ struct KlangApp: App {
                 .environment(services.player)
                 .environment(services.downloads)
                 .environment(services.importer)
+                .environment(services.routeMonitor)
+                .environment(services.transfer)
                 .modelContainer(services.container)
         }
     }

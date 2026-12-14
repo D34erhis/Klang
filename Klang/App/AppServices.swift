@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 import KlangCore
 
 extension MusicCatalog {
@@ -20,6 +21,8 @@ final class AppServices {
     let player: PlaybackController
     let downloads: DownloadManager
     let importer: LocalMusicImporter
+    let routeMonitor: AudioRouteMonitor
+    let transfer: LibraryTransferModel
 
     init() {
         // Ordner früh anlegen (inkl. „Klang Musik“ für die Dateien-App).
@@ -36,5 +39,13 @@ final class AppServices {
         player = PlaybackController(library: library, settings: settings, catalog: catalog, toasts: toasts, network: network)
         downloads = DownloadManager(library: library, settings: settings, network: network, toasts: toasts)
         importer = LocalMusicImporter(library: library, toasts: toasts)
+        routeMonitor = AudioRouteMonitor()
+        transfer = LibraryTransferModel(library: library, settings: settings, catalog: catalog, toasts: toasts)
+
+        // Kurzer Hinweis, wenn Kopfhörer oder ein Lautsprecher verbunden werden.
+        routeMonitor.onDeviceConnected = { [settings, toasts] device in
+            guard settings.announceOutputChanges, UIApplication.shared.applicationState == .active else { return }
+            toasts.show("Verbunden: \(device.displayName)", symbol: device.symbolName)
+        }
     }
 }

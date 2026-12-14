@@ -63,6 +63,7 @@ enum AppSheet: Identifiable {
     case trackInfo(Track)
     case settings
     case welcome
+    case libraryTransfer
 
     var id: String {
         switch self {
@@ -72,6 +73,7 @@ enum AppSheet: Identifiable {
         case .trackInfo(let track): return "info-\(track.id)"
         case .settings: return "settings"
         case .welcome: return "welcome"
+        case .libraryTransfer: return "library-transfer"
         }
     }
 }

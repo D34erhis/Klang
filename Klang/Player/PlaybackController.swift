@@ -544,11 +544,13 @@ final class PlaybackController {
         }
     }
 
-    /// Nach Änderungen an den Lossless-Einstellungen wieder alles erlauben.
+    /// Nach Änderungen an den Lossless-Einstellungen wieder alles erlauben
+    /// und den vorgeladenen nächsten Titel mit den neuen Einstellungen laden.
     func resetLosslessState() {
         losslessFailedTrackIDs.removeAll()
         losslessStallFallbacks = 0
         isLosslessPausedForSession = false
+        removePreloaded()
         preloadNext()
     }
 

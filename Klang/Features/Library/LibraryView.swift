@@ -51,6 +51,13 @@ struct LibraryView: View {
                     } label: {
                         Label("Ordner „Klang Musik“ prüfen", systemImage: "arrow.clockwise")
                     }
+                    Section {
+                        Button {
+                            router.present(.libraryTransfer)
+                        } label: {
+                            Label("Mediathek übertragen …", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -222,7 +229,7 @@ struct LibraryView: View {
         ContentUnavailableView {
             Label("Deine Mediathek ist leer", systemImage: "square.stack")
         } description: {
-            Text("Füge Songs, Alben und Playlists mit „+“ hinzu oder importiere eigene Musikdateien.")
+            Text("Füge Songs, Alben und Playlists mit „+“ hinzu, übertrage deine Mediathek aus einem anderen Dienst oder importiere eigene Musikdateien.")
         } actions: {
             Button {
                 router.selectedTab = .browse
@@ -232,6 +239,9 @@ struct LibraryView: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
+            Button("Von Spotify, YouTube Music oder SoundCloud übertragen") {
+                router.present(.libraryTransfer)
+            }
             Button("Dateien importieren") {
                 showsFileImporter = true
             }

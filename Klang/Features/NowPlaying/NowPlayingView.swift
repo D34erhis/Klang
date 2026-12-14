@@ -14,6 +14,7 @@ struct NowPlayingView: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
     @Environment(LibraryStore.self) private var library
+    @Environment(AudioRouteMonitor.self) private var route
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -280,7 +281,14 @@ struct NowPlayingView: View {
             }
             TransportControls()
                 .padding(.vertical, 6)
-            VolumeControl(volume: volume)
+            VStack(spacing: 6) {
+                VolumeControl(volume: volume)
+                if route.current.isExternal {
+                    OutputDeviceCaption(device: route.current)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .animation(.snappy, value: route.current)
             bottomBar
         }
         .padding(.bottom, 6)
@@ -293,9 +301,7 @@ struct NowPlayingView: View {
                 panel = panel == .lyrics ? .artwork : .lyrics
             }
             Spacer()
-            AirPlayButton(tint: .white.withAlphaComponent(0.75), activeTint: .white)
-                .frame(width: 44, height: 44)
-                .accessibilityLabel("AirPlay und Ausgabe")
+            OutputRouteButton()
             Spacer()
             PanelToggleButton(symbol: "list.bullet", isOn: panel == .queue, label: "Warteschlange") {
                 panel = panel == .queue ? .artwork : .queue

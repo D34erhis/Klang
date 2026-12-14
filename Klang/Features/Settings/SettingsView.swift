@@ -8,6 +8,8 @@ struct SettingsView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppRouter.self) private var router
+    @Environment(PlaybackController.self) private var player
+    @Environment(AudioRouteMonitor.self) private var route
     @Environment(\.dismiss) private var dismiss
 
     @State private var downloadSize: Int64 = 0
@@ -39,6 +41,10 @@ struct SettingsView: View {
                 } footer: {
                     Text("Autoplay spielt nach dem Ende der Warteschlange ähnliche Musik weiter. Der animierte Hintergrund lässt sich zum Energiesparen abschalten.")
                 }
+
+                audioQualitySection
+                outputSection
+                transferSection
 
                 Section("Darstellung") {
                     Picker(selection: $settings.appearance) {
@@ -183,6 +189,100 @@ struct SettingsView: View {
             } message: {
                 Text("Auch „Zuletzt gespielt“ und die darauf basierenden Mixe werden zurückgesetzt.")
             }
+        }
+    }
+
+    // MARK: Audioqualität
+
+    private var audioQualitySection: some View {
+        @Bindable var settings = settings
+        return Section {
+            Toggle(isOn: $settings.losslessStreaming) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Lossless-Audio")
+                        Text("FLAC in CD-Qualität, wo verfügbar")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "waveform")
+                }
+            }
+            Toggle(isOn: $settings.losslessOnCellular) {
+                Label("Lossless über Mobilfunk", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            .disabled(!settings.losslessStreaming)
+            Toggle(isOn: $settings.losslessDownloads) {
+                Label("Downloads in Lossless", systemImage: "arrow.down.circle")
+            }
+            if player.isLosslessPausedForSession {
+                Label("Wegen langsamer Verbindung vorübergehend pausiert", systemImage: "pause.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+        } header: {
+            Text("Audioqualität")
+        } footer: {
+            Text("Lossless spielt FLAC-Dateien in CD-Qualität (16 Bit/44,1 kHz), wenn die Quelle sie anbietet – bei Jamendo und vielen Aufnahmen im Internet Archive. Ein Titel von vier Minuten braucht dafür etwa 25–35 MB statt 4–8 MB. Bei zu langsamer Verbindung wechselt Klang automatisch auf Standardqualität. Über Bluetooth wird immer verlustbehaftet übertragen.")
+        }
+        .onChange(of: settings.losslessStreaming) { _, _ in player.resetLosslessState() }
+        .onChange(of: settings.losslessOnCellular) { _, _ in player.resetLosslessState() }
+    }
+
+    // MARK: Ausgabe & Bluetooth
+
+    private var outputSection: some View {
+        @Bindable var settings = settings
+        let device = route.current
+        return Section {
+            HStack(spacing: 12) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(device.displayName)
+                        Text(device.isExternal ? "\(device.typeDescription) · \(device.losslessSupport.settingsText)" : "Lautsprecher des iPhones")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: device.symbolName)
+                }
+                Spacer()
+                AirPlayButton(tint: .tintColor, activeTint: .tintColor)
+                    .frame(width: 36, height: 36)
+                    .accessibilityLabel("Ausgabegerät wählen")
+            }
+            Toggle(isOn: $settings.resumeOnReconnect) {
+                Label("Beim Verbinden fortsetzen", systemImage: "play.circle")
+            }
+            Toggle(isOn: $settings.announceOutputChanges) {
+                Label("Verbundene Geräte anzeigen", systemImage: "bell.badge")
+            }
+        } header: {
+            Text("Ausgabe & Bluetooth")
+        } footer: {
+            Text("Bluetooth-Geräte koppelst du einmalig in den iOS-Einstellungen unter „Bluetooth“. Wird ein Kopfhörer getrennt, pausiert Klang; auf Wunsch geht es weiter, wenn er innerhalb von 10 Minuten wieder verbunden wird.")
+        }
+        .onAppear { route.refresh() }
+    }
+
+    // MARK: Mediathek übertragen
+
+    private var transferSection: some View {
+        Section {
+            Button {
+                dismiss()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    router.present(.libraryTransfer)
+                }
+            } label: {
+                Label("Mediathek übertragen", systemImage: "arrow.triangle.2.circlepath")
+            }
+        } header: {
+            Text("Mediathek")
+        } footer: {
+            Text("Übernimm Playlists und Lieblingssongs aus Spotify, YouTube Music, SoundCloud oder aus Dateien. Gefunden werden Titel, die in den freien Quellen verfügbar sind.")
         }
     }
 
@@ -427,7 +527,8 @@ struct PrivacyInfoView: View {
                 privacyRow("Kein Konto, kein Tracking", "Klang benötigt keine Anmeldung, enthält keine Werbung und keine Analyse- oder Tracking-Dienste.", symbol: "person.crop.circle.badge.xmark")
                 privacyRow("Alles bleibt auf dem Gerät", "Mediathek, Playlists, Verlauf, Suchverlauf und Einstellungen liegen nur in der App auf diesem iPhone.", symbol: "iphone")
                 privacyRow("Direkte Anfragen", "Suchen und Wiedergabe gehen direkt an die jeweilige Musikquelle (Audius, Jamendo, Internet Archive, Openverse, Radio Browser bzw. den Radiosender). Dabei sind deine IP-Adresse und der Suchbegriff für die Quelle sichtbar.", symbol: "arrow.left.arrow.right")
-                privacyRow("Sicherer Schlüssel", "Eine optionale Jamendo-Client-ID wird ausschließlich in der iOS-Keychain gespeichert.", symbol: "key")
+                privacyRow("Sichere Schlüssel", "Optionale Zugangsdaten (Jamendo- und Spotify-Client-ID) werden ausschließlich in der iOS-Keychain gespeichert. Das Spotify-Zugriffstoken bleibt nur im Arbeitsspeicher.", symbol: "key")
+                privacyRow("Mediathek-Übertragung", "Exportdateien werden nur auf dem iPhone ausgewertet. Zur Suche gehen Titel und Interpret an die freien Musikquellen; Links zu YouTube, SoundCloud und Spotify werden über deren öffentliche oEmbed-Schnittstelle aufgelöst.", symbol: "arrow.triangle.2.circlepath")
                 privacyRow("Volle Kontrolle", "Verlauf und Suchverlauf lassen sich jederzeit löschen oder abschalten.", symbol: "slider.horizontal.3")
             }
         }
