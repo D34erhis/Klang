@@ -56,24 +56,25 @@ final class ImagePipeline: @unchecked Sendable {
             return cached
         }
 
-        let task: Task<UIImage?, Never>
-        lock.lock()
-        if let existing = inFlight[cacheKey as String] {
-            task = existing
-        } else {
-            let session = self.session
-            task = Task.detached(priority: .userInitiated) {
+        let requestKey = cacheKey as String
+        let session = self.session
+        // `withLock` statt lock()/unlock(): in async-Funktionen ist nur die Variante mit Closure erlaubt.
+        let task: Task<UIImage?, Never> = lock.withLock {
+            if let existing = inFlight[requestKey] {
+                return existing
+            }
+            let created = Task.detached(priority: .userInitiated) {
                 await ImagePipeline.load(url: url, pixelSize: pixelSize, session: session)
             }
-            inFlight[cacheKey as String] = task
+            inFlight[requestKey] = created
+            return created
         }
-        lock.unlock()
 
         let image = await task.value
 
-        lock.lock()
-        inFlight[cacheKey as String] = nil
-        lock.unlock()
+        lock.withLock {
+            inFlight[requestKey] = nil
+        }
 
         if let image {
             let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)

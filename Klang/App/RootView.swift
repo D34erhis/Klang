@@ -140,6 +140,7 @@ struct TabNavigation<Root: View>: View {
 
 /// Unter iOS 18 Platz für den schwebenden Mini-Player lassen.
 struct LegacyMiniPlayerInset: ViewModifier {
+    @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {

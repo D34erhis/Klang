@@ -73,7 +73,8 @@ enum KlangGradients {
         for scalar in seed.unicodeScalars {
             hash = ((hash << 5) &+ hash) &+ Int(scalar.value)
         }
-        let pick = palettes[abs(hash) % palettes.count]
+        // Über das Bitmuster rechnen: `abs(Int.min)` würde abstürzen.
+        let pick = palettes[Int(UInt(bitPattern: hash) % UInt(palettes.count))]
         return linear(pick.0, pick.1)
     }
 }
@@ -84,6 +85,7 @@ struct GlassBackground<S: Shape>: ViewModifier {
     let shape: S
     let interactive: Bool
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {

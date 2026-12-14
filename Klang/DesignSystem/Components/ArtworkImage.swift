@@ -94,6 +94,7 @@ struct ArtworkImage: View {
 private struct OptionalAspectRatio: ViewModifier {
     let ratio: CGFloat?
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         if let ratio {
             content.aspectRatio(ratio, contentMode: .fit)
@@ -113,7 +114,7 @@ struct ArtworkPlaceholder: View {
             ZStack {
                 KlangGradients.seeded(seed)
                     .opacity(0.55)
-                Rectangle().fill(.ultraThinMaterial.opacity(0.4))
+                Rectangle().fill(.ultraThinMaterial).opacity(0.4)
                 Image(systemName: symbol)
                     .font(.system(size: max(min(proxy.size.width, proxy.size.height) * 0.34, 10), weight: .medium))
                     .foregroundStyle(.white.opacity(0.85))
