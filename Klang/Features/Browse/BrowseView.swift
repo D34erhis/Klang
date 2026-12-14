@@ -133,7 +133,7 @@ struct BrowseView: View {
     @State private var model = BrowseModel()
 
     private var audiusEnabled: Bool { settings.isEnabled(.audius) }
-    private var showsJamendo: Bool { settings.isEnabled(.jamendo) && MusicCatalog.shared.isJamendoConfigured }
+    private var showsJamendo: Bool { settings.isEnabled(.jamendo) && settings.hasJamendoKey }
 
     private let genreColumns = [
         GridItem(.flexible(), spacing: 12),

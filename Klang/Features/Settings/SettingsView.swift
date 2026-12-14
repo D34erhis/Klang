@@ -1,0 +1,454 @@
+import SwiftUI
+import KlangCore
+
+/// Einstellungen: Quellen, Wiedergabe, Darstellung, Radio, Downloads, Speicher, Datenschutz und Infos.
+struct SettingsView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(LibraryStore.self) private var library
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(ToastCenter.self) private var toasts
+    @Environment(AppRouter.self) private var router
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var downloadSize: Int64 = 0
+    @State private var cacheSize: Int64 = 0
+    @State private var confirmsRemoveDownloads = false
+    @State private var confirmsClearHistory = false
+
+    private var appVersion: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+
+    var body: some View {
+        @Bindable var settings = settings
+        NavigationStack {
+            Form {
+                sourcesSection
+
+                Section {
+                    Toggle(isOn: $settings.autoplay) {
+                        Label("Autoplay", systemImage: "infinity")
+                    }
+                    Toggle(isOn: $settings.animatedBackground) {
+                        Label("Animierter Player-Hintergrund", systemImage: "sparkles")
+                    }
+                } header: {
+                    Text("Wiedergabe")
+                } footer: {
+                    Text("Autoplay spielt nach dem Ende der Warteschlange ähnliche Musik weiter. Der animierte Hintergrund lässt sich zum Energiesparen abschalten.")
+                }
+
+                Section("Darstellung") {
+                    Picker(selection: $settings.appearance) {
+                        ForEach(AppSettings.Appearance.allCases) { appearance in
+                            Text(appearance.displayName).tag(appearance)
+                        }
+                    } label: {
+                        Label("Erscheinungsbild", systemImage: "circle.lefthalf.filled")
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Akzentfarbe", systemImage: "paintpalette")
+                        AccentPicker(selection: $settings.accent)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Section {
+                    Picker(selection: $settings.radioCountryCode) {
+                        ForEach(AppSettings.radioCountries, id: \.code) { country in
+                            Text(country.name).tag(country.code)
+                        }
+                    } label: {
+                        Label("Land für Radio", systemImage: "globe.europe.africa")
+                    }
+                } header: {
+                    Text("Radio")
+                } footer: {
+                    Text("Bestimmt die Sender unter „Radio in deiner Nähe“.")
+                }
+
+                Section {
+                    Toggle(isOn: $settings.downloadOverCellular) {
+                        Label("Über Mobilfunk laden", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    LabeledContent {
+                        Text(KlangFormat.fileSize(downloadSize))
+                    } label: {
+                        Label("Geladene Musik", systemImage: "arrow.down.circle")
+                    }
+                    Button(role: .destructive) {
+                        confirmsRemoveDownloads = true
+                    } label: {
+                        Label("Alle Downloads entfernen", systemImage: "trash")
+                    }
+                    .disabled(library.downloadedFiles.isEmpty && downloads.activeCount == 0)
+                } header: {
+                    Text("Downloads")
+                } footer: {
+                    Text("Geladen werden nur Titel, deren Lizenz die Offline-Nutzung erlaubt (z. B. Creative Commons oder vom Künstler freigegeben).")
+                }
+
+                Section {
+                    LabeledContent {
+                        Text(KlangFormat.fileSize(cacheSize))
+                    } label: {
+                        Label("Zwischenspeicher für Cover", systemImage: "photo.stack")
+                    }
+                    Button {
+                        ImagePipeline.shared.clearMemoryCache()
+                        ImagePipeline.shared.clearDiskCache()
+                        Task {
+                            await MusicCatalog.shared.clearCaches()
+                            await refreshSizes()
+                        }
+                        toasts.show("Zwischenspeicher geleert", symbol: "checkmark")
+                    } label: {
+                        Label("Zwischenspeicher leeren", systemImage: "arrow.counterclockwise")
+                    }
+                } header: {
+                    Text("Speicher")
+                }
+
+                Section {
+                    Toggle(isOn: $settings.recordHistory) {
+                        Label("Wiedergabeverlauf speichern", systemImage: "clock.arrow.circlepath")
+                    }
+                    Button(role: .destructive) {
+                        confirmsClearHistory = true
+                    } label: {
+                        Label("Wiedergabeverlauf löschen", systemImage: "trash")
+                    }
+                    Button(role: .destructive) {
+                        library.clearSearchHistory()
+                        toasts.show("Suchverlauf gelöscht", symbol: "checkmark")
+                    } label: {
+                        Label("Suchverlauf löschen", systemImage: "magnifyingglass")
+                    }
+                    NavigationLink {
+                        PrivacyInfoView()
+                    } label: {
+                        Label("Datenschutz bei Klang", systemImage: "hand.raised")
+                    }
+                } header: {
+                    Text("Datenschutz")
+                } footer: {
+                    Text("Verlauf, Mediathek und Einstellungen werden ausschließlich auf diesem iPhone gespeichert. Ohne Verlauf gibt es keine persönlichen Empfehlungen.")
+                }
+
+                Section("Über Klang") {
+                    LabeledContent("Version", value: appVersion)
+                    NavigationLink {
+                        SourcesInfoView()
+                    } label: {
+                        Label("Musikquellen & Lizenzen", systemImage: "music.note.house")
+                    }
+                    Button {
+                        dismiss()
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 400_000_000)
+                            router.present(.welcome)
+                        }
+                    } label: {
+                        Label("Einführung erneut anzeigen", systemImage: "sparkles")
+                    }
+                }
+            }
+            .navigationTitle("Einstellungen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fertig") { dismiss() }
+                }
+            }
+            .task {
+                await refreshSizes()
+            }
+            .confirmationDialog("Alle Downloads entfernen?", isPresented: $confirmsRemoveDownloads, titleVisibility: .visible) {
+                Button("Downloads entfernen", role: .destructive) {
+                    downloads.cancelAll()
+                    library.removeAllDownloads()
+                    toasts.show("Alle Downloads entfernt", symbol: "trash")
+                    Task { await refreshSizes() }
+                }
+            } message: {
+                Text("Die Titel bleiben in deiner Mediathek.")
+            }
+            .confirmationDialog("Wiedergabeverlauf löschen?", isPresented: $confirmsClearHistory, titleVisibility: .visible) {
+                Button("Verlauf löschen", role: .destructive) {
+                    library.clearHistory()
+                    toasts.show("Verlauf gelöscht", symbol: "checkmark")
+                }
+            } message: {
+                Text("Auch „Zuletzt gespielt“ und die darauf basierenden Mixe werden zurückgesetzt.")
+            }
+        }
+    }
+
+    // MARK: Quellen
+
+    private var sourcesSection: some View {
+        Section {
+            ForEach(MusicSource.allCases.filter { $0 != .local }) { source in
+                Toggle(isOn: Binding(
+                    get: { settings.isEnabled(source) },
+                    set: { settings.setSource(source, enabled: $0) }
+                )) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(source.displayName)
+                            if source == .jamendo && !settings.hasJamendoKey {
+                                Text("Über Openverse – volle Suche mit Client-ID")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: source.symbolName)
+                    }
+                }
+                .disabled(isLastEnabledCatalogSource(source))
+            }
+            NavigationLink {
+                JamendoSetupView()
+            } label: {
+                LabeledContent {
+                    Text(settings.hasJamendoKey ? "Eingerichtet" : "Nicht eingerichtet")
+                } label: {
+                    Label("Jamendo-Zugang", systemImage: "key")
+                }
+            }
+        } header: {
+            Text("Musikquellen")
+        } footer: {
+            Text("Klang nutzt ausschließlich legale, frei zugängliche Quellen. Deaktivierte Quellen erscheinen weder in der Suche noch in Empfehlungen.")
+        }
+    }
+
+    /// Mindestens eine Katalogquelle bleibt aktiv.
+    private func isLastEnabledCatalogSource(_ source: MusicSource) -> Bool {
+        guard MusicSource.catalogSources.contains(source), settings.isEnabled(source) else { return false }
+        return MusicSource.catalogSources.filter { settings.isEnabled($0) }.count == 1
+    }
+
+    private func refreshSizes() async {
+        let downloadsDirectory = FileLocations.downloads
+        let result = await Task.detached(priority: .utility) { () -> (Int64, Int64) in
+            (FileLocations.directorySize(downloadsDirectory), ImagePipeline.shared.diskUsage)
+        }.value
+        downloadSize = result.0
+        cacheSize = result.1
+    }
+}
+
+/// Auswahl der Akzentfarbe.
+private struct AccentPicker: View {
+    @Binding var selection: AppSettings.AccentChoice
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(AppSettings.AccentChoice.allCases) { choice in
+                Button {
+                    withAnimation(.snappy) {
+                        selection = choice
+                    }
+                } label: {
+                    Circle()
+                        .fill(choice.color)
+                        .frame(width: 30, height: 30)
+                        .overlay {
+                            if selection == choice {
+                                Image(systemName: "checkmark")
+                                    .font(.caption.weight(.heavy))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .overlay(
+                            Circle()
+                                .strokeBorder(Color.primary.opacity(selection == choice ? 0.35 : 0), lineWidth: 2)
+                                .padding(-4)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(choice.displayName)
+                .accessibilityAddTraits(selection == choice ? .isSelected : [])
+            }
+        }
+        .padding(.leading, 4)
+    }
+}
+
+// MARK: - Jamendo
+
+/// Hinterlegen der kostenlosen Jamendo-Client-ID (wird nur in der Keychain gespeichert).
+struct JamendoSetupView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(ToastCenter.self) private var toasts
+
+    @State private var clientID = ""
+    @State private var isChecking = false
+    @State private var errorText: String?
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Jamendo", systemImage: "music.note.house")
+                        .font(.headline)
+                    Text("Jamendo bietet über 600.000 Titel unabhängiger Künstler:innen unter Creative-Commons-Lizenzen. Ohne Zugang findet Klang Jamendo-Musik über Openverse; mit einer eigenen, kostenlosen Client-ID stehen Alben, Künstlerseiten, Playlists und Songtexte zur Verfügung.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+
+            if settings.hasJamendoKey {
+                Section {
+                    Label("Client-ID ist sicher in der Keychain gespeichert.", systemImage: "checkmark.shield")
+                        .foregroundStyle(.green)
+                    Button(role: .destructive) {
+                        settings.setJamendoClientID(nil)
+                        toasts.show("Jamendo-Zugang entfernt", symbol: "key")
+                    } label: {
+                        Label("Client-ID entfernen", systemImage: "trash")
+                    }
+                }
+            } else {
+                Section {
+                    SecureField("Client-ID", text: $clientID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.password)
+                        .submitLabel(.done)
+                        .onSubmit { Task { await verifyAndSave() } }
+                    Button {
+                        Task { await verifyAndSave() }
+                    } label: {
+                        HStack {
+                            Text("Prüfen und sichern")
+                            if isChecking {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty || isChecking)
+                    if let errorText {
+                        Text(errorText)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Client-ID")
+                } footer: {
+                    Text("Die ID wird nur in der Keychain dieses iPhones gespeichert und ausschließlich an api.jamendo.com gesendet.")
+                }
+            }
+
+            Section("So erhältst du eine Client-ID") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("1. Kostenloses Konto im Jamendo-Developer-Portal anlegen.")
+                    Text("2. Eine neue Anwendung registrieren (z. B. „Klang privat“).")
+                    Text("3. Die angezeigte Client-ID hier einfügen.")
+                }
+                .font(.subheadline)
+                if let portal = JamendoClient.developerPortal {
+                    Link(destination: portal) {
+                        Label("Developer-Portal öffnen", systemImage: "safari")
+                    }
+                }
+            }
+        }
+        .navigationTitle("Jamendo-Zugang")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func verifyAndSave() async {
+        let candidate = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !candidate.isEmpty else { return }
+        isChecking = true
+        errorText = nil
+        let valid = await MusicCatalog.shared.jamendo.validate(clientID: candidate)
+        isChecking = false
+        if valid {
+            settings.setJamendoClientID(candidate)
+            clientID = ""
+            toasts.show("Jamendo ist eingerichtet", symbol: "checkmark.seal")
+        } else {
+            errorText = "Die Client-ID wurde von Jamendo nicht akzeptiert oder es besteht keine Verbindung."
+        }
+    }
+}
+
+// MARK: - Informationen
+
+/// Übersicht der Musikquellen mit Lizenzhinweisen.
+struct SourcesInfoView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("Klang spielt ausschließlich Musik, die von den Rechteinhaber:innen frei zum Streamen angeboten wird. Es werden keine kostenpflichtigen Dienste umgangen und keine geschützten Inhalte geladen. Downloads sind nur möglich, wenn die Lizenz es erlaubt.")
+                    .font(.subheadline)
+            }
+            ForEach(MusicSource.allCases) { source in
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(source.displayName, systemImage: source.symbolName)
+                            .font(.headline)
+                        Text(source.licenseSummary)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                    if let url = source.websiteURL {
+                        Link(destination: url) {
+                            Label(url.host() ?? url.absoluteString, systemImage: "safari")
+                        }
+                    }
+                }
+            }
+            Section("Songtexte") {
+                Text("Songtexte stammen nur aus lizenzierten bzw. eigenen Quellen: von Jamendo bereitgestellte Texte, in Musikdateien eingebettete Texte sowie von dir importierte .lrc-/.txt-Dateien.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Quellen & Lizenzen")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Datenschutzinformationen.
+struct PrivacyInfoView: View {
+    var body: some View {
+        List {
+            Section {
+                privacyRow("Kein Konto, kein Tracking", "Klang benötigt keine Anmeldung, enthält keine Werbung und keine Analyse- oder Tracking-Dienste.", symbol: "person.crop.circle.badge.xmark")
+                privacyRow("Alles bleibt auf dem Gerät", "Mediathek, Playlists, Verlauf, Suchverlauf und Einstellungen liegen nur in der App auf diesem iPhone.", symbol: "iphone")
+                privacyRow("Direkte Anfragen", "Suchen und Wiedergabe gehen direkt an die jeweilige Musikquelle (Audius, Jamendo, Internet Archive, Openverse, Radio Browser bzw. den Radiosender). Dabei sind deine IP-Adresse und der Suchbegriff für die Quelle sichtbar.", symbol: "arrow.left.arrow.right")
+                privacyRow("Sicherer Schlüssel", "Eine optionale Jamendo-Client-ID wird ausschließlich in der iOS-Keychain gespeichert.", symbol: "key")
+                privacyRow("Volle Kontrolle", "Verlauf und Suchverlauf lassen sich jederzeit löschen oder abschalten.", symbol: "slider.horizontal.3")
+            }
+        }
+        .navigationTitle("Datenschutz")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func privacyRow(_ title: String, _ text: String, symbol: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(.tint)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.headline)
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}

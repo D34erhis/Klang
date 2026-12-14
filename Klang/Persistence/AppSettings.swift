@@ -173,6 +173,16 @@ final class AppSettings {
         didSet { defaults.set(didShowWelcome, forKey: Keys.didShowWelcome) }
     }
 
+    /// Ist eine Jamendo-Client-ID hinterlegt? (Der Schlüssel selbst liegt nur in der Keychain.)
+    private(set) var hasJamendoKey: Bool
+
+    /// Speichert oder entfernt die Jamendo-Client-ID (Keychain) und leert die Katalog-Caches.
+    func setJamendoClientID(_ clientID: String?) {
+        CredentialStore.shared.jamendoClientID = clientID
+        hasJamendoKey = CredentialStore.shared.jamendoClientID != nil
+        Task { await MusicCatalog.shared.clearCaches() }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         appearance = Appearance(rawValue: defaults.string(forKey: Keys.appearance) ?? "") ?? .system
@@ -197,6 +207,7 @@ final class AppSettings {
         librarySectionOrder = storedOrder + missing
         hiddenLibrarySections = Set((defaults.stringArray(forKey: Keys.hiddenLibrarySections) ?? []).compactMap(LibrarySection.init(rawValue:)))
         didShowWelcome = defaults.bool(forKey: Keys.didShowWelcome)
+        hasJamendoKey = CredentialStore.shared.jamendoClientID != nil
     }
 
     var visibleLibrarySections: [LibrarySection] {

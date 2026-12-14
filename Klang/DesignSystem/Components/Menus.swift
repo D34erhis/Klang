@@ -31,6 +31,9 @@ struct ItemActions {
             case .track(let track):
                 return [track]
             case .album(let album):
+                if album.source == .local {
+                    return library.libraryTracks(album: album.title, artist: album.artistName)
+                }
                 return try await catalog.albumDetail(for: album).tracks
             case .playlist(let playlist):
                 return try await catalog.playlistDetail(for: playlist).tracks
@@ -228,10 +231,11 @@ struct TrackMenuItems: View {
                 Label("Laden", systemImage: "arrow.down.circle")
             }
         } else {
-            Button {} label: {
-                Label("Download nicht freigegeben", systemImage: "arrow.down.circle")
+            Button {
+                toasts.show("\(track.source.displayName) gibt diesen Titel nicht zum Download frei – Streaming ist weiterhin möglich.", symbol: "lock")
+            } label: {
+                Label("Download nicht freigegeben", systemImage: "lock")
             }
-            .disabled(true)
         }
     }
 
@@ -353,10 +357,12 @@ struct ItemMenuItems: View {
                 } label: {
                     Label("Zu Playlist hinzufügen …", systemImage: "text.badge.plus")
                 }
-                Button {
-                    Task { await actions.download(item) }
-                } label: {
-                    Label("Laden", systemImage: "arrow.down.circle")
+                if !isLocalCollection {
+                    Button {
+                        Task { await actions.download(item) }
+                    } label: {
+                        Label("Laden", systemImage: "arrow.down.circle")
+                    }
                 }
                 shareButton
             }
@@ -394,6 +400,12 @@ struct ItemMenuItems: View {
                 Label("Teilen …", systemImage: "square.and.arrow.up")
             }
         }
+    }
+
+    /// Aus eigenen Dateien gebildetes Album (nicht im Katalog, nicht ladbar).
+    private var isLocalCollection: Bool {
+        if case .album(let album) = item { return album.source == .local }
+        return false
     }
 
     private var permalink: URL? {

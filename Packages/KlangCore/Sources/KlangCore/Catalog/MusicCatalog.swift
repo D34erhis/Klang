@@ -198,7 +198,8 @@ public final class MusicCatalog: Sendable {
     }
 
     /// Vorschläge während der Eingabe (Verlauf, Genres, Autovervollständigung).
-    public func suggestions(for text: String, recentQueries: [String] = []) async -> [SearchSuggestion] {
+    /// - Parameter includeRemote: Autovervollständigung über Audius abfragen (aus, wenn die Quelle deaktiviert ist).
+    public func suggestions(for text: String, recentQueries: [String] = [], includeRemote: Bool = true) async -> [SearchSuggestion] {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
         let normalized = query.normalizedForSearch
@@ -209,7 +210,7 @@ public final class MusicCatalog: Sendable {
         result += SearchRanker.matchingGenres(query).prefix(2).map {
             SearchSuggestion(text: $0.name, kind: .genre, item: .genre($0))
         }
-        if let auto = try? await withTimeout(seconds: 5, operation: { try await self.audius.autocomplete(query: query, limit: 5) }) {
+        if includeRemote, let auto = try? await withTimeout(seconds: 5, operation: { try await self.audius.autocomplete(query: query, limit: 5) }) {
             let texts = (auto.artists.map(\.name) + auto.tracks.map(\.title) + auto.albums.map(\.title))
                 .filter { $0.normalizedForSearch != normalized }
                 .uniqued(by: \.normalizedForSearch)

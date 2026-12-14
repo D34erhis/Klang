@@ -58,7 +58,11 @@ struct AlbumCard: View {
 
     var body: some View {
         Button {
-            router.open(.album(album))
+            if album.source == .local {
+                router.open(.localAlbum(title: album.title, artist: album.artistName))
+            } else {
+                router.open(.album(album))
+            }
         } label: {
             CardLabel(
                 artworkURL: album.artwork?.url(forPointSize: KlangMetrics.cardWidth),
