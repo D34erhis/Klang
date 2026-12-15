@@ -91,6 +91,15 @@ final class AppRouter {
     /// Suchbegriff, der beim nächsten Öffnen des Such-Tabs übernommen wird.
     var pendingSearchQuery: String?
 
+    init() {
+        #if DEBUG
+        // Für automatische Screenshots im Simulator: Start-Tab per Startargument (`-klang.startTab radio`).
+        if let raw = UserDefaults.standard.string(forKey: "klang.startTab"), let tab = AppTab(rawValue: raw) {
+            selectedTab = tab
+        }
+        #endif
+    }
+
     func path(for tab: AppTab) -> [Route] {
         paths[tab] ?? []
     }

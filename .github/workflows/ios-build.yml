@@ -111,22 +111,40 @@ jobs:
           APP=build/DerivedData/Build/Products/Debug-iphonesimulator/Klang.app
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
           xcrun simctl install "$UDID" "$APP"
           mkdir -p screenshots
 
+          # Läuft die App nach dem Start noch? (Absturz = Fehler)
+          check_running() {
+            xcrun simctl spawn "$UDID" launchctl list | grep -q "de.klang.app" || { echo "Klang ist abgestürzt ($1)."; exit 1; }
+          }
+
+          # Erster Start: Einführung
           xcrun simctl ui "$UDID" appearance light
           xcrun simctl launch "$UDID" de.klang.app
           sleep 12
-          xcrun simctl io "$UDID" screenshot screenshots/start-hell.png
+          xcrun simctl io "$UDID" screenshot screenshots/1-start-hell.png
+          check_running "Einführung"
 
-          # Läuft die App nach dem Start noch? (Absturz = Fehler)
-          xcrun simctl spawn "$UDID" launchctl list | grep -q "de.klang.app" || { echo "Klang ist nach dem Start abgestürzt."; exit 1; }
+          # Alle Tabs mit echten Inhalten (Einführung übersprungen, Tab per Startargument)
+          for TAB in home browse radio library search; do
+            xcrun simctl terminate "$UDID" de.klang.app || true
+            xcrun simctl launch "$UDID" de.klang.app -settings.didShowWelcome YES -klang.startTab "$TAB"
+            sleep 15
+            xcrun simctl io "$UDID" screenshot "screenshots/2-tab-$TAB-hell.png"
+            check_running "Tab $TAB"
+          done
 
-          xcrun simctl terminate "$UDID" de.klang.app || true
+          # Dunkel
           xcrun simctl ui "$UDID" appearance dark
-          xcrun simctl launch "$UDID" de.klang.app
-          sleep 10
-          xcrun simctl io "$UDID" screenshot screenshots/start-dunkel.png
+          for TAB in home radio; do
+            xcrun simctl terminate "$UDID" de.klang.app || true
+            xcrun simctl launch "$UDID" de.klang.app -settings.didShowWelcome YES -klang.startTab "$TAB"
+            sleep 12
+            xcrun simctl io "$UDID" screenshot "screenshots/3-tab-$TAB-dunkel.png"
+            check_running "Tab $TAB (dunkel)"
+          done
 
       - name: Screenshots hochladen
         if: always()

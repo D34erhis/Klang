@@ -9,15 +9,15 @@
 | KlangCore: Lossless-Quellen (Jamendo-FLAC, Internet-Archive-Originale, Sperrvermerke) | ✅ fertig, getestet (auch live) |
 | KlangCore: Mediathek-Übertragung (Parser, ZIP, oEmbed, Abgleich, Spotify-PKCE) | ✅ fertig, getestet (auch live) |
 | KlangCore: Übergänge (Analyse von Pegel, Stille, Tempo und Schlaglage; AutoMix-Planung; MP3-Scanner) | ✅ fertig, getestet (künstliche Signale) |
-| App: Xcode-Projekt, Designsystem, Navigation, alle fünf Tabs, Detailseiten | ✅ geschrieben, Syntax geprüft |
-| App: Player (AVQueuePlayer, Sperrbildschirm, Dynamic Island, Radio, Schlaf-Timer) | ✅ geschrieben, Syntax geprüft |
-| App: Mediathek, Playlists, Downloads, Datei-Import, Songtexte | ✅ geschrieben, Syntax geprüft |
-| App: Lossless-Wiedergabe mit Rückfall, Formatanzeige, Einstellungen | ✅ geschrieben, Syntax geprüft |
-| App: Bluetooth/Ausgabegeräte (Symbol, Gerätename, Hinweise, Fortsetzen) | ✅ geschrieben, Syntax geprüft |
-| App: Übertragungs-Oberfläche (Spotify, YouTube Music, SoundCloud, Dateien) | ✅ geschrieben, Syntax geprüft |
-| App: Überblenden & AutoMix (zwei Decks, Profil-Cache, Einstellungen, Schalter, Anzeige) | ✅ geschrieben, Syntax geprüft |
-| Build mit Xcode, Test im iPhone-15-Simulator | ⚠️ **offen** – siehe unten |
-| GitHub-Actions-Workflow (Tests, Simulator-Start mit Screenshots, unsignierte IPA) | ✅ angelegt, noch nicht gelaufen |
+| App: Xcode-Projekt, Designsystem, Navigation, alle fünf Tabs, Detailseiten | ✅ kompiliert, startet im Simulator |
+| App: Player (AVQueuePlayer, Sperrbildschirm, Dynamic Island, Radio, Schlaf-Timer) | ✅ kompiliert, am Gerät offen |
+| App: Mediathek, Playlists, Downloads, Datei-Import, Songtexte | ✅ kompiliert |
+| App: Lossless-Wiedergabe mit Rückfall, Formatanzeige, Einstellungen | ✅ kompiliert, am Gerät offen |
+| App: Bluetooth/Ausgabegeräte (Symbol, Gerätename, Hinweise, Fortsetzen) | ✅ kompiliert, am Gerät offen |
+| App: Übertragungs-Oberfläche (Spotify, YouTube Music, SoundCloud, Dateien) | ✅ kompiliert |
+| App: Überblenden & AutoMix (zwei Decks, Profil-Cache, Einstellungen, Schalter, Anzeige) | ✅ kompiliert, am Gerät offen |
+| Build mit Xcode, Start im iPhone-15-Simulator | ✅ Xcode 26.3 (iOS-26.2-SDK): 0 Fehler, App startet ohne Absturz |
+| GitHub-Actions-Workflow (Tests, Simulator-Start mit Screenshots, unsignierte IPA) | ✅ läuft im Repo `D34erhis/Klang` |
 
 ## Tests
 
@@ -26,18 +26,26 @@ KlangCore: 143 Tests, 0 Fehler (13 Live-Tests werden ohne KLANG_LIVE_TESTS über
 Live-Tests (KLANG_LIVE_TESTS=1): 13 Tests, 0 Fehler
 ```
 
-Getestet unter Linux mit Swift 6.4.3.
+Getestet unter Linux mit Swift 6.4.3 und im Workflow mit Swift 6.1 (Linux).
 
 ## Was noch geprüft werden muss
 
-Die Entwicklungsumgebung war ein Linux-Container ohne Mac, ohne Xcode und ohne iOS-SDK. Daraus folgt:
+Entwickelt wurde in einem Linux-Container ohne Mac. Gebaut und gestartet wird die App von GitHub Actions auf einem Mac:
 
-- Der Kern (`KlangCore`) ist vollständig gebaut und getestet.
-- Die App-Dateien (SwiftUI, UIKit, AVFoundation, SwiftData) konnten nur mit `swiftc -parse` auf **Syntax** geprüft werden. Typen und API-Aufrufe sind nicht kompiliert worden.
-- Ersatzweise wurden alle Zugriffe auf App-Objekte, Initialisierer und Methoden-Labels per Skript mit den Deklarationen abgeglichen. Die Dateien mit dem höchsten Risiko (Player, Now Playing, Audio-Session, Downloads, Datei-Import, Menüs, Karten, Suche, Mediathek-Listen, Übertragung samt Spotify-Anmeldung) wurden zusätzlich von Hand auf Compiler-Fehler durchgesehen. Unsichere Sprachkonstrukte wurden mit dem Swift-Compiler unter Linux nachgestellt. Ergebnis: keine Fehler gefunden. Einen echten Build ersetzt das nicht.
-- Beim ersten Build in Xcode oder per GitHub Actions (`.github/workflows/ios-build.yml`) können deshalb noch Compiler-Fehler auftreten. Sie sollten sich jeweils mit wenigen Zeilen beheben lassen. Der Workflow zeigt sie im Schritt „Bauen“ und hängt das Log an.
-- Das Repository hat noch kein GitHub-Ziel (kein `origin`). Für den Workflow muss es zuerst auf GitHub hochgeladen werden.
-- Test auf dem iPhone-15-Simulator: Der Workflow baut die App, startet sie und prüft, dass sie nach dem Start noch läuft. Screenshots in hell und dunkel liegen als Artefakt bei.
+- **Build:** Xcode 26.3 mit dem iOS-26.2-SDK baut die App ohne Fehler. Das Log liegt im Artefakt `simulator-screenshots` (`build/xcodebuild.log`).
+  - Der erste Build zeigte genau einen Fehler: Für `AVRoutePickerView` fehlte `import AVKit`. Der Fehler ist behoben.
+  - Die einzige Swift-Warnung (eine Variable, die in einer nebenläufigen `refreshable`-Closure eingefangen wurde) ist ebenfalls behoben.
+- **Simulator:** Die App startet im iPhone-15-Simulator und läuft ohne Absturz. Der Workflow macht Screenshots der Einführung und aller fünf Tabs (hell, dazu dunkel für „Jetzt hören“ und „Radio“). Er prüft nach jedem Start, ob die App noch läuft.
+  - Die Einführung überspringt er mit dem Startargument `-settings.didShowWelcome YES`.
+  - Den Tab wählt er mit `-klang.startTab <tab>`. Dieses Argument gilt nur in Debug-Builds.
+- **IPA:** Der Workflow erzeugt eine unsignierte IPA (iOS 18 oder neuer, Hintergrund-Audio aktiv). Installiert wird sie mit Sideloadly oder AltStore, siehe README.
+- **Runner-Engpässe:** Die macOS-Runner von GitHub waren am 15.12.2026 mehrfach ausgelastet. Jobs wurden nach 15 Minuten ohne Runner abgebrochen („not acquired by Runner of type hosted“). Der Workflow nutzt deshalb standardmäßig Intel-Macs (`macos-15-intel`). Beim manuellen Start lässt sich `macos-latest` wählen.
+- **Am echten iPhone** lassen sich nur dort prüfen:
+  - Ton und Hintergrundwiedergabe,
+  - Sperrbildschirm und Dynamic Island,
+  - Bluetooth/AirPlay und Lossless-Ausgabe,
+  - Downloads im Hintergrund,
+  - die Spotify-Anmeldung (braucht eine eigene Spotify-Developer-App).
 - Übergänge (Überblenden/AutoMix): Analyse und Planung sind getestet. Das Timing der beiden Decks lässt sich nur am Gerät oder im Simulator mit Ton beurteilen. Darauf achten:
   - Setzt der neue Titel schlaggenau ein (`setRate(_:time:atHostTime:)`)? Gibt es keine Knackser beim Start und am Ende der Lautstärkekurve?
   - Bleiben beide Titel mit Bluetooth-Kopfhörern im Takt? Beide Decks laufen über dieselbe Ausgabe, die Verzögerung sollte für beide gleich sein.

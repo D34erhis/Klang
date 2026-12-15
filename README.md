@@ -2,7 +2,7 @@
 
 Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eigenem Design und ausschließlich legalen, frei verfügbaren Musikquellen. Klang hat kein Abo, keine Paywall, keine In-App-Käufe und keine Werbung.
 
-> **Stand:** Der Kern (`KlangCore`) ist unter Linux gebaut und getestet: 143 Tests, davon 13 Live-Tests gegen die echten Dienste. Die App-Oberfläche (SwiftUI) wurde ohne Mac geschrieben und nur auf Syntax geprüft. Der erste Build in Xcode bzw. per GitHub Actions kann deshalb noch Compiler-Fehler zeigen. Siehe [docs/STATUS.md](docs/STATUS.md).
+> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Das prüft der GitHub-Workflow bei jeder Änderung, samt Screenshots aller Tabs. Der Kern (`KlangCore`) hat 143 Tests, davon 13 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth und Übergänge, siehe [docs/STATUS.md](docs/STATUS.md).
 
 ## Funktionen
 
@@ -89,7 +89,12 @@ Playlists werden als eigene Playlists angelegt, Lieblingssongs als Favoriten mar
 ### Ohne Mac (Windows): GitHub Actions + Sideloadly
 
 1. Das Projekt in ein eigenes GitHub-Repository hochladen.
-2. Der Workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) läuft auf einem macOS-Runner. Er führt die Tests aus, baut die App, startet sie in einem **iPhone-15-Simulator** (Screenshots hell und dunkel als Artefakt) und erzeugt eine **unsignierte IPA** (`Klang-unsigniert-ipa`).
+2. Der Workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) startet bei jedem Push:
+   - Er führt die Tests auf Linux aus.
+   - Er baut die App auf einem macOS-Runner und startet sie in einem **iPhone-15-Simulator**. Als Artefakt `simulator-screenshots` liegen Screenshots der Einführung und aller Tabs bei, hell und dunkel.
+   - Er erzeugt eine **unsignierte IPA** (`Klang-unsigniert-ipa`).
+
+   Reine Text-Änderungen (`*.md`, `docs/`) lösen keinen Build aus. Sind die macOS-Runner von GitHub ausgelastet, lässt sich der Lauf unter *Actions › iOS-Build › Run workflow* von Hand starten und dabei der andere Runner wählen (Intel oder Apple Silicon). Bei privaten Repos verbrauchen macOS-Minuten das kostenlose Kontingent deutlich schneller als Linux.
 3. Die IPA mit [Sideloadly](https://sideloadly.io) oder AltStore und der eigenen Apple-ID auf das iPhone übertragen. Sideloadly kann die Bundle-ID automatisch anpassen.
 4. Mit einer kostenlosen Apple-ID läuft die Signatur nach **7 Tagen** ab. Danach die App erneut übertragen; die Daten bleiben dabei erhalten. Mit einem bezahlten Entwicklerkonto gilt sie ein Jahr.
 5. Auf dem iPhone unter *Einstellungen › Datenschutz & Sicherheit* den **Entwicklermodus** aktivieren und dem Entwicklerprofil unter *Allgemein › VPN & Geräteverwaltung* vertrauen.

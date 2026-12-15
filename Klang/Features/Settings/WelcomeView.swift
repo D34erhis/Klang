@@ -68,6 +68,16 @@ struct WelcomeView: View {
                 }
                 .padding(.bottom, 24)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(onAppear: true)
+            // Weicher Übergang zum Knopf statt einer harten Kante – zeigt zugleich, dass es weitergeht.
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 32)
+                }
+            }
 
             VStack(spacing: 12) {
                 Button {

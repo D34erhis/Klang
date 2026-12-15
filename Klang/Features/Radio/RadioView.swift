@@ -174,7 +174,7 @@ struct RadioView: View {
                 }
             }
         }
-        .refreshable {
+        .refreshable { [settings] in
             await MusicCatalog.shared.clearCaches()
             async let nearby: Void = model.loadNearby(countryCode: settings.radioCountryCode, force: true)
             async let trending: Void = model.loadTrending(force: true)
