@@ -75,6 +75,7 @@ jobs:
           echo "Simulator: $UDID ($RUNTIME)"
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
+      # Whole-Module: Der Compiler prüft alle Dateien in einem Lauf und meldet alle Fehler auf einmal.
       - name: Bauen
         run: |
           mkdir -p build
@@ -87,6 +88,7 @@ jobs:
             -destination "id=${{ steps.simulator.outputs.udid }}" \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
+            SWIFT_COMPILATION_MODE=wholemodule \
             build > build/xcodebuild.log 2>&1
           STATUS=$?
           set -e
