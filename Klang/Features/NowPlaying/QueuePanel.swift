@@ -17,7 +17,7 @@ struct QueuePanel: View {
         }
     }
 
-    // MARK: - Kopf mit Zufall / Wiederholen / Autoplay
+    // MARK: - Kopf mit Zufall / Wiederholen / Autoplay / Übergänge
 
     private var header: some View {
         HStack(spacing: 8) {
@@ -46,6 +46,14 @@ struct QueuePanel: View {
                 }
                 QueueToggle(symbol: "infinity", isOn: settings.autoplay, label: "Autoplay") {
                     settings.autoplay.toggle()
+                }
+                QueueToggle(
+                    symbol: "arrow.triangle.merge",
+                    isOn: settings.transitionMode != .off,
+                    label: "Übergänge: \(settings.transitionMode.displayName)"
+                ) {
+                    settings.toggleTransitions()
+                    player.transitionSettingsChanged()
                 }
             }
         }
@@ -257,7 +265,7 @@ struct QueueRow: View {
     }
 }
 
-/// Umschalter (Zufall, Wiederholen, Autoplay) als Kapsel.
+/// Umschalter (Zufall, Wiederholen, Autoplay, Übergänge) als Kapsel.
 struct QueueToggle: View {
     let symbol: String
     let isOn: Bool

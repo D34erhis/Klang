@@ -42,6 +42,7 @@ struct SettingsView: View {
                     Text("Autoplay spielt nach dem Ende der Warteschlange ähnliche Musik weiter. Der animierte Hintergrund lässt sich zum Energiesparen abschalten.")
                 }
 
+                transitionSection
                 audioQualitySection
                 outputSection
                 transferSection
@@ -107,6 +108,7 @@ struct SettingsView: View {
                         ImagePipeline.shared.clearDiskCache()
                         Task {
                             await MusicCatalog.shared.clearCaches()
+                            await TransitionProfileStore.shared.clearCache()
                             await refreshSizes()
                         }
                         toasts.show("Zwischenspeicher geleert", symbol: "checkmark")
@@ -189,6 +191,57 @@ struct SettingsView: View {
             } message: {
                 Text("Auch „Zuletzt gespielt“ und die darauf basierenden Mixe werden zurückgesetzt.")
             }
+        }
+    }
+
+    // MARK: Übergänge
+
+    private var transitionSection: some View {
+        @Bindable var settings = settings
+        return Section {
+            Picker(selection: $settings.transitionMode) {
+                ForEach(TransitionMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            } label: {
+                Label("Übergänge", systemImage: "arrow.triangle.merge")
+            }
+            if settings.transitionMode == .crossfade {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Dauer")
+                        Spacer()
+                        Text("\(Int(settings.crossfadeDuration.rounded())) Sek.")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Slider(value: $settings.crossfadeDuration, in: TransitionPlanner.crossfadeRange, step: 1) {
+                        Text("Dauer der Überblendung")
+                    } minimumValueLabel: {
+                        Text("1").font(.caption).foregroundStyle(.secondary)
+                    } maximumValueLabel: {
+                        Text("12").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .accessibilityValue("\(Int(settings.crossfadeDuration.rounded())) Sekunden")
+                }
+            }
+        } header: {
+            Text("Übergänge")
+        } footer: {
+            Text(transitionFooter)
+        }
+        .onChange(of: settings.transitionMode) { _, _ in player.transitionSettingsChanged() }
+        .onChange(of: settings.crossfadeDuration) { _, _ in player.transitionSettingsChanged() }
+    }
+
+    private var transitionFooter: String {
+        switch settings.transitionMode {
+        case .off:
+            return "Titel folgen lückenlos aufeinander – ideal für Alben, Live-Aufnahmen und Hörspiele."
+        case .crossfade:
+            return "Jeder Titel blendet gleichmäßig in den nächsten über; Stille am Ende und am Anfang wird entfernt. Aufeinanderfolgende Titel eines Albums bleiben lückenlos."
+        case .automix:
+            return "AutoMix hört sich Ende und Anfang der Titel an: Der nächste Titel startet im Ausklang, Stille wird entfernt, die Lautstärke angeglichen und bei passendem Tempo liegen die Beats übereinander. Alben bleiben lückenlos, über AirPlay wird nicht überblendet. Für Streams lädt Klang dazu kurze Ausschnitte (rund 1 MB pro Titel, im Datensparmodus keine)."
         }
     }
 

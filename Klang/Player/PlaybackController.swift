@@ -5,6 +5,8 @@ import KlangCore
 /// Die Wiedergabe-Engine der App.
 ///
 /// * `AVQueuePlayer` mit vorgeladenem Folgetitel für nahtlose Übergänge
+/// * Überblenden und AutoMix: zwei Player („Decks“) im Wechsel, uhrgenauer Start des nächsten Titels,
+///   Lautstärke- und Tempoangleich nach der Analyse in `TransitionProfileStore`/`TransitionPlanner`
 /// * Warteschlange mit „Als Nächstes“, Zufall, Wiederholen und Verlauf (`PlaybackQueue`)
 /// * Autoplay: spielt am Ende ähnliche Musik weiter
 /// * Endlos-Sender (Genre, Stimmung, Titel, Künstler:in) und Live-Radio mit Titelanzeige
@@ -46,6 +48,14 @@ final class PlaybackController {
     private(set) var currentFormat: AudioFormatInfo?
     /// Lossless wurde wegen einer zu langsamen Verbindung für diese Sitzung pausiert.
     private(set) var isLosslessPausedForSession = false
+    /// Laufender Übergang (Anzeige „AutoMix“ bzw. „Überblenden“ im Player).
+    private(set) var mixIndicator: MixIndicator?
+
+    struct MixIndicator: Equatable {
+        let title: String
+        /// Tempo und Schläge beider Titel wurden angeglichen.
+        let isBeatMatched: Bool
+    }
 
     // MARK: - Abhängigkeiten
 
@@ -59,14 +69,21 @@ final class PlaybackController {
 
     // MARK: - Engine
 
-    private let player = AVQueuePlayer()
+    /// Zwei Player („Decks“) im Wechsel: eines spielt, das andere bereitet den nächsten Titel für eine
+    /// Überblendung vor. Ohne Übergang arbeitet nur das aktive Deck (lückenlos über die Warteschlange).
+    private let decks = [AVQueuePlayer(), AVQueuePlayer()]
+    @ObservationIgnored private var activeDeckIndex = 0
+    /// Das spielende Deck.
+    private var player: AVQueuePlayer { decks[activeDeckIndex] }
+    /// Das freie Deck für den nächsten Titel.
+    private var standbyDeck: AVQueuePlayer { decks[1 - activeDeckIndex] }
     @ObservationIgnored private var activeItem: AVPlayerItem?
     @ObservationIgnored private var activeEntryID: UUID?
     @ObservationIgnored private var preloadedItem: AVPlayerItem?
     @ObservationIgnored private var preloadedEntryID: UUID?
     @ObservationIgnored private var itemObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
     @ObservationIgnored private var playerObservations: [NSKeyValueObservation] = []
-    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var timeObservers: [Any] = []
     @ObservationIgnored private var pendingSeek: TimeInterval?
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var consecutiveFailures = 0
@@ -91,6 +108,29 @@ final class PlaybackController {
     /// Zeitpunkt, zu dem die Wiedergabe wegen eines getrennten Geräts angehalten wurde.
     @ObservationIgnored private var pausedByRouteChangeAt: Date?
 
+    // MARK: - Übergänge (Überblenden & AutoMix)
+
+    private struct RunningTransition {
+        let plan: TransitionPlan
+        let fadingDeckIndex: Int
+        let fadingItem: AVPlayerItem
+        /// Tatsächlich verwendete Rate des neuen Titels.
+        let rate: Double
+    }
+
+    /// Auf dem freien Deck vorbereiteter nächster Titel.
+    @ObservationIgnored private var standbyItem: AVPlayerItem?
+    @ObservationIgnored private var standbyEntryID: UUID?
+    /// Startposition, auf die das freie Deck gesetzt wurde (übersprungene Stille).
+    @ObservationIgnored private var standbyPosition: TimeInterval?
+    @ObservationIgnored private var transitionProfiles: (tail: TransitionTail?, head: TransitionHead?) = (nil, nil)
+    @ObservationIgnored private var plannedTransition: TransitionPlan?
+    @ObservationIgnored private var runningTransition: RunningTransition?
+    @ObservationIgnored private var profileTask: Task<Void, Never>?
+    @ObservationIgnored private var armTask: Task<Void, Never>?
+    @ObservationIgnored private var rampTask: Task<Void, Never>?
+    @ObservationIgnored private var settleTask: Task<Void, Never>?
+
     init(library: LibraryStore, settings: AppSettings, catalog: MusicCatalog, toasts: ToastCenter, network: NetworkMonitor) {
         self.library = library
         self.settings = settings
@@ -98,8 +138,10 @@ final class PlaybackController {
         self.toasts = toasts
         self.network = network
 
-        player.automaticallyWaitsToMinimizeStalling = true
-        player.actionAtItemEnd = .advance
+        for deck in decks {
+            deck.automaticallyWaitsToMinimizeStalling = true
+            deck.actionAtItemEnd = .advance
+        }
         audioSession.configure()
         audioSession.onEvent = { [weak self] event in
             self?.handleAudioSessionEvent(event)
@@ -289,6 +331,7 @@ final class PlaybackController {
     }
 
     func pause() {
+        completeTransitionNow()
         player.pause()
         isPlaying = false
         wantsPlayback = false
@@ -352,6 +395,7 @@ final class PlaybackController {
 
     func seek(to time: TimeInterval) {
         guard mode == .tracks else { return }
+        completeTransitionNow()
         let upperBound = duration > 0 ? max(duration - 0.5, 0) : time
         let target = min(max(0, time), upperBound)
         currentTime = target
@@ -479,6 +523,7 @@ final class PlaybackController {
         sleepTimerEnd = nil
         stopAfterCurrentTrack = true
         removePreloaded()
+        cancelStandby()
         toasts.show("Wiedergabe stoppt nach diesem Titel", symbol: "moon.zzz.fill")
     }
 
@@ -508,7 +553,10 @@ final class PlaybackController {
             isLosslessVariant = true
         }
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: url.isFileURL])
-        return KlangPlayerItem(asset: asset, trackID: track.id, isLosslessVariant: isLosslessVariant)
+        let item = KlangPlayerItem(asset: asset, trackID: track.id, isLosslessVariant: isLosslessVariant)
+        // Beste Qualität bei Tempoanpassung (AutoMix gleicht das Tempo um wenige Prozent an).
+        item.audioTimePitchAlgorithm = .spectral
+        return item
     }
 
     /// Verlustfreie Adresse, wenn die Einstellungen es erlauben und sie in dieser Sitzung nicht gescheitert ist.
@@ -525,6 +573,11 @@ final class PlaybackController {
         losslessFailedTrackIDs.insert(item.trackID)
         if item === preloadedItem {
             removePreloaded()
+            preloadNext()
+            return
+        }
+        if item === standbyItem {
+            cancelStandby()
             preloadNext()
             return
         }
@@ -551,6 +604,7 @@ final class PlaybackController {
         losslessStallFallbacks = 0
         isLosslessPausedForSession = false
         removePreloaded()
+        cancelStandby()
         preloadNext()
     }
 
@@ -648,26 +702,43 @@ final class PlaybackController {
     }
 
     private func clearItems() {
-        let items = [activeItem, preloadedItem].compactMap { $0 }
+        cancelTransitionWork()
+        let items = [activeItem, preloadedItem, standbyItem].compactMap { $0 }
         activeItem = nil
         activeEntryID = nil
         preloadedItem = nil
         preloadedEntryID = nil
+        standbyItem = nil
+        standbyEntryID = nil
+        standbyPosition = nil
         for item in items {
             itemObservations[ObjectIdentifier(item)] = nil
         }
         metadataReceiver = nil
-        player.removeAllItems()
+        standbyDeck.pause()
+        for deck in decks {
+            deck.removeAllItems()
+        }
     }
 
-    /// Lädt den nächsten Titel vor, damit der Übergang ohne Pause erfolgt.
+    /// Bereitet den nächsten Titel vor: für eine Überblendung auf dem freien Deck,
+    /// sonst lückenlos hinter dem aktuellen Titel in der Warteschlange des Players.
     private func preloadNext() {
         guard mode == .tracks, let active = activeItem else { return }
+        // Während einer Überblendung ist das zweite Deck noch mit dem Ausklang belegt.
+        guard runningTransition == nil else { return }
         if stopAfterCurrentTrack {
             removePreloaded()
+            cancelStandby()
             return
         }
         let next = queue.peekNext
+        if let next, wantsTransition(to: next) {
+            removePreloaded()
+            prepareStandby(next)
+            return
+        }
+        cancelStandby()
         if let preloadedItem {
             if let next, next.id == preloadedEntryID, player.items().contains(preloadedItem) {
                 return
@@ -882,20 +953,31 @@ final class PlaybackController {
 
     // MARK: - Beobachtung des Players
 
+    /// Beobachtet beide Decks; Ereignisse zählen nur vom gerade spielenden Deck.
     private func observePlayer() {
-        playerObservations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
-            Task { @MainActor in self?.updatePlaybackStatus() }
-        })
-        playerObservations.append(player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
-            Task { @MainActor in self?.handleCurrentItemChange() }
-        })
-        timeObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
-            queue: .main
-        ) { [weak self] time in
-            MainActor.assumeIsolated {
-                self?.handleTick(time)
+        for (index, deck) in decks.enumerated() {
+            playerObservations.append(deck.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor in
+                    guard let self, self.activeDeckIndex == index else { return }
+                    self.updatePlaybackStatus()
+                }
+            })
+            playerObservations.append(deck.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor in
+                    guard let self, self.activeDeckIndex == index else { return }
+                    self.handleCurrentItemChange()
+                }
+            })
+            let observer = deck.addPeriodicTimeObserver(
+                forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
+                queue: .main
+            ) { [weak self] time in
+                MainActor.assumeIsolated {
+                    guard let self, self.activeDeckIndex == index else { return }
+                    self.handleTick(time)
+                }
             }
+            timeObservers.append(observer)
         }
     }
 
@@ -925,6 +1007,11 @@ final class PlaybackController {
     private func handleStatusChange(of item: AVPlayerItem) {
         switch item.status {
         case .readyToPlay:
+            if item === standbyItem {
+                // Dauer des nächsten Titels bekannt → Übergang planen und Startposition setzen.
+                updateTransitionPlan()
+                return
+            }
             guard item === activeItem else { return }
             if let pendingSeek {
                 self.pendingSeek = nil
@@ -937,6 +1024,7 @@ final class PlaybackController {
             }
             if mode == .tracks {
                 inspectFormat(of: item)
+                updateTransitionPlan()
             }
         case .failed:
             handleFailure(of: item)
@@ -947,7 +1035,7 @@ final class PlaybackController {
 
     private func handleFailure(of item: AVPlayerItem) {
         if let klangItem = item as? KlangPlayerItem, klangItem.isLosslessVariant,
-           klangItem === activeItem || klangItem === preloadedItem {
+           klangItem === activeItem || klangItem === preloadedItem || klangItem === standbyItem {
             // Verlustfreie Variante nicht abspielbar → dieselbe Stelle in Standardqualität.
             fallBackToStandardQuality(for: klangItem, notify: false)
             return
@@ -955,6 +1043,11 @@ final class PlaybackController {
         if item === preloadedItem {
             // Der vorgeladene Titel ist defekt: entfernen; beim Übergang wird er übersprungen.
             removePreloaded()
+            return
+        }
+        if item === standbyItem {
+            // Ebenso auf dem freien Deck: keine Überblendung, der Titel wird beim Wechsel übersprungen.
+            cancelStandby()
             return
         }
         guard item === activeItem else { return }
@@ -1029,6 +1122,10 @@ final class PlaybackController {
                 toasts.show("Schlaf-Timer: Wiedergabe angehalten", symbol: "moon.zzz.fill")
                 return
             }
+            // Vorbereiteter Titel auf dem freien Deck (Überblendung verpasst, z. B. nach dem Spulen).
+            if promoteStandby() {
+                return
+            }
             if let entry = queue.advance(automatic: true) {
                 load(entry: entry, playWhenReady: true)
             } else {
@@ -1037,9 +1134,9 @@ final class PlaybackController {
         }
     }
 
-    private func didStartAutomatically(_ entry: QueueEntry) {
+    private func didStartAutomatically(_ entry: QueueEntry, at startTime: TimeInterval = 0) {
         currentTrack = entry.track
-        currentTime = 0
+        currentTime = startTime
         duration = entry.track.duration ?? 0
         hasRecordedPlay = false
         currentFormat = nil
@@ -1070,7 +1167,14 @@ final class PlaybackController {
             if itemDuration.isFinite, itemDuration > 0, abs(itemDuration - duration) > 0.5 {
                 duration = itemDuration
                 updateNowPlayingContent()
+                updateTransitionPlan()
             }
+        }
+
+        // Kurz vor dem geplanten Übergang den genauen Start überwachen.
+        if let plan = plannedTransition, runningTransition == nil, armTask == nil, isPlaying,
+           currentTime >= plan.startTime - 3, currentTime < plan.endTime - 0.2 {
+            armTransition()
         }
 
         if !hasRecordedPlay, isPlaying, let track = currentTrack {
@@ -1090,12 +1194,414 @@ final class PlaybackController {
         }
     }
 
+    // MARK: - Übergänge: Überblenden & AutoMix
+
+    /// Nach Änderungen an „Übergänge“ (Einstellungen oder Schalter in der Warteschlange) neu vorbereiten.
+    func transitionSettingsChanged() {
+        guard mode == .tracks, runningTransition == nil else { return }
+        preloadNext()
+        updateTransitionPlan()
+    }
+
+    /// Soll zum nächsten Titel übergeblendet werden?
+    private func wantsTransition(to next: QueueEntry) -> Bool {
+        guard settings.transitionMode != .off, mode == .tracks, queue.repeatMode != .one,
+              next.id != activeEntryID, let current = currentTrack,
+              !audioSession.isUsingAirPlay else { return false }
+        return TransitionPlanner.allowsTransition(from: current, to: next.track)
+    }
+
+    /// Woher die Analyse ihre Audiodaten bekommt: lokale Datei oder Ausschnitt des Streams.
+    private func analysisSource(for track: Track) -> TransitionProfileStore.Source {
+        guard let url = library.playbackURL(for: track) else { return .unavailable }
+        if url.isFileURL {
+            return .file(url)
+        }
+        guard network.isOnline, !network.isConstrained, let stream = track.streamURL else { return .unavailable }
+        return .remote(stream, budget: network.isExpensive ? .cellular : .wifi)
+    }
+
+    /// Lädt den nächsten Titel stumm und pausiert auf das freie Deck.
+    private func prepareStandby(_ entry: QueueEntry) {
+        if standbyEntryID == entry.id, standbyItem != nil {
+            updateTransitionPlan()
+            return
+        }
+        cancelStandby()
+        guard let item = makeItem(for: entry.track) else { return }
+        // Solange der Titel wartet, nur wenige Sekunden vorpuffern (spart Daten, falls geskippt wird).
+        item.preferredForwardBufferDuration = 12
+        let deck = standbyDeck
+        deck.pause()
+        deck.removeAllItems()
+        deck.volume = 0
+        deck.defaultRate = 1
+        deck.automaticallyWaitsToMinimizeStalling = true
+        deck.insert(item, after: nil)
+        standbyItem = item
+        standbyEntryID = entry.id
+        standbyPosition = nil
+        observe(item)
+        loadTransitionProfiles(for: entry)
+        updateTransitionPlan()
+    }
+
+    /// Verwirft den vorbereiteten Titel auf dem freien Deck.
+    private func cancelStandby() {
+        profileTask?.cancel()
+        profileTask = nil
+        armTask?.cancel()
+        armTask = nil
+        plannedTransition = nil
+        transitionProfiles = (nil, nil)
+        guard let item = standbyItem else { return }
+        itemObservations[ObjectIdentifier(item)] = nil
+        standbyItem = nil
+        standbyEntryID = nil
+        standbyPosition = nil
+        guard runningTransition == nil else { return }
+        let deck = standbyDeck
+        deck.pause()
+        deck.removeAllItems()
+        deck.volume = 1
+    }
+
+    /// Holt Ende des aktuellen und Anfang des nächsten Titels (Cache, Datei oder Stream-Ausschnitt).
+    private func loadTransitionProfiles(for entry: QueueEntry) {
+        profileTask?.cancel()
+        guard let current = currentTrack else { return }
+        let outgoingSource = analysisSource(for: current)
+        let incomingSource = analysisSource(for: entry.track)
+        let outgoingID = current.id
+        let incomingID = entry.track.id
+        let entryID = entry.id
+        profileTask = Task { [weak self] in
+            // Kurz warten: wer schnell durch Titel skippt, löst keine Analyse-Downloads aus.
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            async let tail = TransitionProfileStore.shared.profile(for: outgoingID, part: .tail, source: outgoingSource)
+            async let head = TransitionProfileStore.shared.profile(for: incomingID, part: .head, source: incomingSource)
+            let (outgoing, incoming) = await (tail, head)
+            guard !Task.isCancelled, let self, self.standbyEntryID == entryID, self.currentTrack?.id == outgoingID else { return }
+            self.transitionProfiles = (outgoing?.tail, incoming?.head)
+            self.updateTransitionPlan()
+        }
+    }
+
+    /// Berechnet den Übergang neu (Dauer des Titels, Profile oder Einstellungen haben sich geändert).
+    private func updateTransitionPlan() {
+        guard mode == .tracks, runningTransition == nil, let entryID = standbyEntryID,
+              let next = queue.peekNext, next.id == entryID, duration > 0 else {
+            plannedTransition = nil
+            return
+        }
+        var incomingDuration = next.track.duration
+        if let item = standbyItem, item.status == .readyToPlay {
+            let seconds = item.duration.seconds
+            if seconds.isFinite, seconds > 0 {
+                incomingDuration = seconds
+            }
+        }
+        plannedTransition = TransitionPlanner.plan(TransitionPlanner.Input(
+            mode: settings.transitionMode,
+            crossfadeDuration: settings.crossfadeDuration,
+            outgoingDuration: duration,
+            incomingDuration: incomingDuration,
+            tail: transitionProfiles.tail,
+            head: transitionProfiles.head
+        ))
+        positionStandby()
+    }
+
+    /// Setzt das freie Deck auf die Startposition des nächsten Titels und füllt die Puffer vor.
+    private func positionStandby() {
+        guard runningTransition == nil, let item = standbyItem, item.status == .readyToPlay else { return }
+        let target = plannedTransition?.incomingStart ?? 0
+        if let standbyPosition, abs(standbyPosition - target) < 0.001 { return }
+        standbyPosition = target
+        let deckIndex = 1 - activeDeckIndex
+        let rate = Float(plannedTransition?.incomingRate ?? 1)
+        decks[deckIndex].seek(
+            to: CMTime(seconds: target, preferredTimescale: 48_000),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        ) { [weak self, weak item] finished in
+            Task { @MainActor in
+                guard finished, let self, let item, self.standbyItem === item, self.activeDeckIndex != deckIndex else { return }
+                let deck = self.decks[deckIndex]
+                guard deck.status == .readyToPlay, deck.rate == 0, deck.currentItem === item else { return }
+                deck.preroll(atRate: rate, completionHandler: nil)
+            }
+        }
+    }
+
+    /// Überwacht die letzten Sekunden vor dem Übergang im 20-ms-Takt und startet ihn pünktlich.
+    private func armTransition() {
+        armTask?.cancel()
+        armTask = Task { [weak self] in
+            defer {
+                if !Task.isCancelled { self?.armTask = nil }
+            }
+            while !Task.isCancelled {
+                guard let self, let plan = self.plannedTransition, self.runningTransition == nil, self.mode == .tracks else { return }
+                let now = self.exactCurrentTime
+                // Zurückgespult oder Übergang verpasst → beim nächsten Takt neu bewerten bzw. am Titelende wechseln.
+                if now < plan.startTime - 4 || now > plan.endTime - 0.2 { return }
+                if self.isPlaying, now >= plan.startTime - 0.25, self.beginTransition(plan) { return }
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+        }
+    }
+
+    /// Startet den nächsten Titel uhrgenau und tauscht die Decks.
+    private func beginTransition(_ plan: TransitionPlan) -> Bool {
+        guard mode == .tracks, runningTransition == nil,
+              let incomingItem = standbyItem, let incomingEntryID = standbyEntryID,
+              incomingItem.status == .readyToPlay,
+              let outgoingItem = activeItem,
+              queue.peekNext?.id == incomingEntryID,
+              !audioSession.isUsingAirPlay else { return false }
+        let outgoingIndex = activeDeckIndex
+        let incomingIndex = 1 - outgoingIndex
+        let incomingDeck = decks[incomingIndex]
+        guard incomingDeck.status == .readyToPlay, incomingDeck.currentItem === incomingItem else { return false }
+
+        var rate = plan.incomingRate
+        if (rate > 1 && !incomingItem.canPlayFastForward) || (rate < 1 && !incomingItem.canPlaySlowForward) {
+            rate = 1
+        }
+        incomingDeck.volume = 0
+        incomingDeck.automaticallyWaitsToMinimizeStalling = false
+        let startPosition = CMTime(seconds: plan.incomingStart, preferredTimescale: 48_000)
+        if let hostTime = hostTime(forItemTime: plan.startTime, of: outgoingItem, on: decks[outgoingIndex]) {
+            // Der neue Titel startet genau dann, wenn der alte die geplante Stelle erreicht (Schlag auf Schlag).
+            incomingDeck.setRate(Float(rate), time: startPosition, atHostTime: hostTime)
+        } else {
+            // Alter Titel puffert gerade: sofort starten.
+            incomingDeck.playImmediately(atRate: Float(rate))
+        }
+
+        // Rollen tauschen – der neue Titel ist ab jetzt der aktuelle.
+        incomingItem.preferredForwardBufferDuration = 0
+        itemObservations[ObjectIdentifier(outgoingItem)] = nil
+        runningTransition = RunningTransition(plan: plan, fadingDeckIndex: outgoingIndex, fadingItem: outgoingItem, rate: rate)
+        activeDeckIndex = incomingIndex
+        activeItem = incomingItem
+        activeEntryID = incomingEntryID
+        standbyItem = nil
+        standbyEntryID = nil
+        standbyPosition = nil
+        plannedTransition = nil
+        transitionProfiles = (nil, nil)
+        profileTask?.cancel()
+        profileTask = nil
+        mixIndicator = MixIndicator(
+            title: settings.transitionMode == .automix ? "AutoMix" : "Überblenden",
+            isBeatMatched: plan.isBeatMatched
+        )
+
+        guard let entry = queue.advance(automatic: true) else {
+            handleEndOfQueue(userInitiated: false)
+            return true
+        }
+        guard entry.id == incomingEntryID else {
+            load(entry: entry, playWhenReady: true)
+            return true
+        }
+        didStartAutomatically(entry, at: plan.incomingStart)
+        updatePlaybackStatus()
+        startTransitionRamp()
+        return true
+    }
+
+    /// Host-Zeit, zu der ein laufendes Item die angegebene Position erreicht.
+    private func hostTime(forItemTime seconds: TimeInterval, of item: AVPlayerItem, on deck: AVQueuePlayer) -> CMTime? {
+        guard deck.timeControlStatus == .playing, deck.rate > 0, deck.currentItem === item,
+              let timebase = item.timebase else { return nil }
+        let itemTime = CMTime(seconds: seconds, preferredTimescale: 48_000)
+        let host = CMSyncConvertTime(itemTime, from: timebase, to: CMClockGetHostTimeClock())
+        guard host.isValid, host.isNumeric else { return nil }
+        return host
+    }
+
+    /// Lautstärkekurven im 20-ms-Takt.
+    private func startTransitionRamp() {
+        rampTask?.cancel()
+        rampTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.stepTransition() else { return }
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+        }
+    }
+
+    /// Ein Schritt der Überblendung; `false`, sobald sie beendet ist.
+    private func stepTransition() -> Bool {
+        guard let running = runningTransition else { return false }
+        let plan = running.plan
+        let fadingDeck = decks[running.fadingDeckIndex]
+        let length = max(plan.duration, 0.05)
+        var progress = 1.0
+        if fadingDeck.currentItem === running.fadingItem {
+            let outgoingTime = running.fadingItem.currentTime().seconds
+            if outgoingTime.isFinite {
+                progress = (outgoingTime - plan.startTime) / length
+            }
+            // Puffert der alte Titel, richtet sich der Fortschritt nach dem neuen.
+            if fadingDeck.timeControlStatus != .playing {
+                let incomingTime = player.currentTime().seconds
+                if incomingTime.isFinite {
+                    progress = max(progress, (incomingTime - plan.incomingStart) / max(running.rate, 0.5) / length)
+                }
+            }
+        }
+        let gains = plan.gains(at: progress)
+        fadingDeck.volume = Float(gains.outgoing)
+        player.volume = Float(gains.incoming * plan.incomingGain)
+        if progress >= 1 {
+            finishTransition()
+            return false
+        }
+        return true
+    }
+
+    /// Übergang beendet: altes Deck leeren, Lautstärke und Tempo des neuen Titels zurückführen.
+    private func finishTransition() {
+        guard let running = runningTransition else { return }
+        runningTransition = nil
+        rampTask?.cancel()
+        rampTask = nil
+        let fadingDeck = decks[running.fadingDeckIndex]
+        fadingDeck.pause()
+        fadingDeck.removeAllItems()
+        fadingDeck.volume = 1
+        fadingDeck.automaticallyWaitsToMinimizeStalling = true
+        player.automaticallyWaitsToMinimizeStalling = true
+        mixIndicator = nil
+        startSettling(gain: running.plan.incomingGain, rate: running.rate)
+        preloadNext()
+    }
+
+    /// Führt Pegel und Tempo des neuen Titels über 6 Sekunden unauffällig auf normal zurück.
+    private func startSettling(gain startGain: Double, rate startRate: Double) {
+        settleTask?.cancel()
+        settleTask = nil
+        guard startGain < 0.999 || abs(startRate - 1) > 0.0005 else {
+            player.volume = 1
+            return
+        }
+        let deckIndex = activeDeckIndex
+        settleTask = Task { [weak self] in
+            let steps = 60
+            var appliedRate = startRate
+            for step in 1...steps {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                guard !Task.isCancelled, let self, self.activeDeckIndex == deckIndex else { return }
+                let deck = self.decks[deckIndex]
+                let x = Double(step) / Double(steps)
+                deck.volume = Float(startGain + (1 - startGain) * x)
+                let rate = startRate + (1 - startRate) * x
+                if abs(rate - appliedRate) >= 0.004 || step == steps {
+                    appliedRate = rate
+                    if deck.rate > 0 {
+                        deck.rate = Float(rate)
+                    }
+                }
+            }
+            if !Task.isCancelled {
+                self?.settleTask = nil
+            }
+        }
+    }
+
+    /// Bricht das Zurückführen ab und stellt sofort normale Lautstärke und Tempo her.
+    private func finishSettling() {
+        settleTask?.cancel()
+        settleTask = nil
+        player.volume = 1
+        if player.rate > 0, abs(player.rate - 1) > 0.0001 {
+            player.rate = 1
+        }
+        player.defaultRate = 1
+    }
+
+    /// Schließt einen laufenden Übergang sofort ab (Pause, Spulen, Unterbrechung).
+    private func completeTransitionNow() {
+        armTask?.cancel()
+        armTask = nil
+        if runningTransition != nil {
+            finishTransition()
+        }
+        finishSettling()
+    }
+
+    /// Bricht alles rund um Übergänge ab (neuer Titel, Radio, Stopp).
+    private func cancelTransitionWork() {
+        armTask?.cancel()
+        armTask = nil
+        profileTask?.cancel()
+        profileTask = nil
+        rampTask?.cancel()
+        rampTask = nil
+        settleTask?.cancel()
+        settleTask = nil
+        runningTransition = nil
+        plannedTransition = nil
+        transitionProfiles = (nil, nil)
+        mixIndicator = nil
+        for deck in decks {
+            deck.volume = 1
+            deck.defaultRate = 1
+            deck.automaticallyWaitsToMinimizeStalling = true
+        }
+    }
+
+    /// Startet den vorbereiteten Titel des freien Decks direkt – wenn keine Überblendung stattfand
+    /// (Übergang verpasst, z. B. nach dem Spulen, oder Ausgabe über AirPlay).
+    private func promoteStandby() -> Bool {
+        guard runningTransition == nil, let item = standbyItem, let entryID = standbyEntryID,
+              queue.peekNext?.id == entryID else { return false }
+        let startTime = standbyPosition ?? 0
+        armTask?.cancel()
+        armTask = nil
+        profileTask?.cancel()
+        profileTask = nil
+        plannedTransition = nil
+        transitionProfiles = (nil, nil)
+        standbyItem = nil
+        standbyEntryID = nil
+        standbyPosition = nil
+        item.preferredForwardBufferDuration = 0
+        activeDeckIndex = 1 - activeDeckIndex
+        activeItem = item
+        activeEntryID = entryID
+        player.volume = 1
+        player.defaultRate = 1
+        player.automaticallyWaitsToMinimizeStalling = true
+        guard let entry = queue.advance(automatic: true) else {
+            handleEndOfQueue(userInitiated: false)
+            return true
+        }
+        guard entry.id == entryID else {
+            load(entry: entry, playWhenReady: true)
+            return true
+        }
+        if wantsPlayback {
+            audioSession.activate()
+            player.play()
+        }
+        didStartAutomatically(entry, at: startTime)
+        updatePlaybackStatus()
+        return true
+    }
+
     // MARK: - Unterbrechungen & Fernbedienung
 
     private func handleAudioSessionEvent(_ event: AudioSessionController.Event) {
         switch event {
         case .interruptionBegan:
             wasPlayingBeforeInterruption = wantsPlayback
+            completeTransitionNow()
             isPlaying = false
             publishTime()
         case .interruptionEnded(let shouldResume):
@@ -1114,6 +1620,8 @@ final class PlaybackController {
                 play()
             }
             pausedByRouteChangeAt = nil
+            // Über AirPlay wird nicht überblendet – Vorbereitung an das neue Gerät anpassen.
+            preloadNext()
         case .mediaServicesReset:
             let wasPlaying = isPlaying
             if mode == .radio, let station = currentStation {

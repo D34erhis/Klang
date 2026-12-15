@@ -125,6 +125,9 @@ final class AppSettings {
         static let losslessDownloads = "settings.losslessDownloads"
         static let resumeOnReconnect = "settings.resumeOnReconnect"
         static let announceOutputChanges = "settings.announceOutputChanges"
+        static let transitionMode = "settings.transitionMode"
+        static let lastTransitionMode = "settings.lastTransitionMode"
+        static let crossfadeDuration = "settings.crossfadeDuration"
     }
 
     private let defaults: UserDefaults
@@ -203,6 +206,30 @@ final class AppSettings {
         didSet { defaults.set(announceOutputChanges, forKey: Keys.announceOutputChanges) }
     }
 
+    /// Übergänge zwischen Titeln: lückenlos, Überblenden oder AutoMix (Standard, wie bei Apple Music).
+    var transitionMode: TransitionMode {
+        didSet {
+            defaults.set(transitionMode.rawValue, forKey: Keys.transitionMode)
+            if transitionMode != .off {
+                defaults.set(transitionMode.rawValue, forKey: Keys.lastTransitionMode)
+            }
+        }
+    }
+
+    /// Dauer für „Überblenden“ in Sekunden (1–12).
+    var crossfadeDuration: Double {
+        didSet { defaults.set(crossfadeDuration, forKey: Keys.crossfadeDuration) }
+    }
+
+    /// Schaltet Übergänge aus bzw. wieder auf die zuletzt gewählte Art (Schalter in der Warteschlange).
+    func toggleTransitions() {
+        if transitionMode == .off {
+            transitionMode = TransitionMode(rawValue: defaults.string(forKey: Keys.lastTransitionMode) ?? "") ?? .automix
+        } else {
+            transitionMode = .off
+        }
+    }
+
     /// Darf gerade verlustfrei gestreamt werden?
     func allowsLosslessStreaming(onExpensiveNetwork isExpensive: Bool) -> Bool {
         losslessStreaming && (!isExpensive || losslessOnCellular)
@@ -256,6 +283,9 @@ final class AppSettings {
         losslessDownloads = defaults.object(forKey: Keys.losslessDownloads) as? Bool ?? false
         resumeOnReconnect = defaults.object(forKey: Keys.resumeOnReconnect) as? Bool ?? false
         announceOutputChanges = defaults.object(forKey: Keys.announceOutputChanges) as? Bool ?? true
+        transitionMode = TransitionMode(rawValue: defaults.string(forKey: Keys.transitionMode) ?? "") ?? .automix
+        let storedCrossfade = defaults.object(forKey: Keys.crossfadeDuration) as? Double ?? 6
+        crossfadeDuration = min(max(storedCrossfade, TransitionPlanner.crossfadeRange.lowerBound), TransitionPlanner.crossfadeRange.upperBound)
         hasJamendoKey = CredentialStore.shared.jamendoClientID != nil
         hasSpotifyClientID = CredentialStore.shared.spotifyClientID != nil
     }

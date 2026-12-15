@@ -93,7 +93,10 @@ struct PlaybackScrubber: View {
                 Text(KlangFormat.duration(elapsed))
                     .accessibilityHidden(true)
                 Spacer()
-                if player.isBuffering {
+                if let mix = player.mixIndicator {
+                    TransitionBadge(indicator: mix)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                } else if player.isBuffering {
                     ProgressView()
                         .controlSize(.mini)
                         .tint(.white)
@@ -108,7 +111,27 @@ struct PlaybackScrubber: View {
             .font(.caption.monospacedDigit().weight(.medium))
             .foregroundStyle(.white.opacity(isScrubbing ? 0.9 : 0.55))
             .animation(.snappy, value: player.currentFormat)
+            .animation(.snappy, value: player.mixIndicator)
         }
+    }
+}
+
+/// „AutoMix“- bzw. „Überblenden“-Anzeige, solange ein Übergang läuft.
+struct TransitionBadge: View {
+    let indicator: PlaybackController.MixIndicator
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrow.triangle.merge")
+            Text(indicator.title)
+        }
+        .font(.caption2.weight(.bold))
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(.white.opacity(0.14)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(indicator.isBeatMatched ? "\(indicator.title), im Takt" : indicator.title)
     }
 }
 

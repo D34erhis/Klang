@@ -131,6 +131,12 @@ final class AudioSessionController {
         AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName
     }
 
+    /// Läuft die Ausgabe gerade über AirPlay? (Dort spielt Klang Titel lückenlos statt überblendet,
+    /// weil AirPlay-Empfänger nur einen gepufferten Strom gleichzeitig zuverlässig wiedergeben.)
+    var isUsingAirPlay: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+    }
+
     /// Ist ein externes Gerät (Kopfhörer, Bluetooth, AirPlay) verbunden?
     var isUsingExternalOutput: Bool {
         guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType else { return false }
