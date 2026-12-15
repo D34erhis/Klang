@@ -1354,7 +1354,7 @@ final class PlaybackController {
     }
 
     /// Startet den nächsten Titel uhrgenau und tauscht die Decks.
-    private func beginTransition(_ plan: TransitionPlan) -> Bool {
+    private func beginTransition(_ plannedPlan: TransitionPlan) -> Bool {
         guard mode == .tracks, runningTransition == nil,
               let incomingItem = standbyItem, let incomingEntryID = standbyEntryID,
               incomingItem.status == .readyToPlay,
@@ -1366,6 +1366,17 @@ final class PlaybackController {
         let incomingDeck = decks[incomingIndex]
         guard incomingDeck.status == .readyToPlay, incomingDeck.currentItem === incomingItem else { return false }
 
+        // Zu spät dran (z. B. nach dem Spulen): ab jetzt starten, Überblendung verkürzen, ohne Tempoangleich.
+        var plan = plannedPlan
+        let outgoingNow = outgoingItem.currentTime().seconds
+        let isLate = outgoingNow.isFinite && outgoingNow > plan.startTime + 0.3
+        if isLate {
+            plan.duration = max(0.3, plan.endTime - outgoingNow)
+            plan.startTime = outgoingNow
+            plan.incomingRate = 1
+            plan.isBeatMatched = false
+        }
+
         var rate = plan.incomingRate
         if (rate > 1 && !incomingItem.canPlayFastForward) || (rate < 1 && !incomingItem.canPlaySlowForward) {
             rate = 1
@@ -1373,11 +1384,11 @@ final class PlaybackController {
         incomingDeck.volume = 0
         incomingDeck.automaticallyWaitsToMinimizeStalling = false
         let startPosition = CMTime(seconds: plan.incomingStart, preferredTimescale: 48_000)
-        if let hostTime = hostTime(forItemTime: plan.startTime, of: outgoingItem, on: decks[outgoingIndex]) {
+        if !isLate, let hostTime = hostTime(forItemTime: plan.startTime, of: outgoingItem, on: decks[outgoingIndex]) {
             // Der neue Titel startet genau dann, wenn der alte die geplante Stelle erreicht (Schlag auf Schlag).
             incomingDeck.setRate(Float(rate), time: startPosition, atHostTime: hostTime)
         } else {
-            // Alter Titel puffert gerade: sofort starten.
+            // Alter Titel puffert gerade oder Start verspätet: sofort starten.
             incomingDeck.playImmediately(atRate: Float(rate))
         }
 

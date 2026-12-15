@@ -2,7 +2,7 @@
 
 Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eigenem Design und ausschließlich legalen, frei verfügbaren Musikquellen. Klang hat kein Abo, keine Paywall, keine In-App-Käufe und keine Werbung.
 
-> **Stand:** Der Kern (`KlangCore`) ist unter Linux gebaut und getestet: 109 Tests, davon 13 Live-Tests gegen die echten Dienste. Die App-Oberfläche (SwiftUI) wurde ohne Mac geschrieben und nur auf Syntax geprüft. Der erste Build in Xcode bzw. per GitHub Actions kann deshalb noch Compiler-Fehler zeigen. Siehe [docs/STATUS.md](docs/STATUS.md).
+> **Stand:** Der Kern (`KlangCore`) ist unter Linux gebaut und getestet: 143 Tests, davon 13 Live-Tests gegen die echten Dienste. Die App-Oberfläche (SwiftUI) wurde ohne Mac geschrieben und nur auf Syntax geprüft. Der erste Build in Xcode bzw. per GitHub Actions kann deshalb noch Compiler-Fehler zeigen. Siehe [docs/STATUS.md](docs/STATUS.md).
 
 ## Funktionen
 
@@ -13,7 +13,7 @@ Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eig
 | **Radio** | Tausende Live-Sender (Radio Browser), Sender in deiner Nähe, Genres, Lieblingssender, Endlos-Sender zu einem Titel oder Künstler |
 | **Mediathek** | Eigene Playlists (bearbeiten, sortieren, Cover), Lieblingssongs, gespeicherte Alben, Künstler und Playlists, Verlauf, automatische Mixe, Import eigener Dateien, Offline-Downloads, **Mediathek-Übertragung** |
 | **Suchen** | Vorschläge während der Eingabe, Suchverlauf, Filter (Songs, Alben, Künstler, Playlists, Sender), Sortierung |
-| **Player** | Mini-Player mit Übergang zum Vollbild, Cover-Farben, Wiedergabe/Pause, Vor/Zurück, Zufall, Wiederholen, Fortschritt, Lautstärke, Warteschlange, Songtexte (sofern lizenziert), Schlaf-Timer, AirPlay/Bluetooth, **Lossless** |
+| **Player** | Mini-Player mit Übergang zum Vollbild, Cover-Farben, Wiedergabe/Pause, Vor/Zurück, Zufall, Wiederholen, Fortschritt, Lautstärke, Warteschlange, Songtexte (sofern lizenziert), Schlaf-Timer, AirPlay/Bluetooth, **Lossless**, **Überblenden und AutoMix** |
 | **System** | Hintergrundwiedergabe, Sperrbildschirm und Kontrollzentrum, Dynamic Island (über „Jetzt läuft“), Kopfhörer-Steuerung, Unterbrechungen (Anrufe), Hell-/Dunkelmodus |
 
 ### Musikquellen (alle frei und legal)
@@ -34,6 +34,17 @@ Klang verwendet **keine Apple-Music-API** und lädt keine geschützten Inhalte. 
 - Im Player erscheint die Kennzeichnung **Lossless**. Ein Tippen darauf zeigt Codec, Bittiefe, Abtastrate und ob das aktuelle Ausgabegerät verlustfrei wiedergibt.
 - Bei langsamer Verbindung wechselt Klang automatisch und ohne Unterbrechung auf Standardqualität. Über Mobilfunk ist Lossless nur aktiv, wenn du es einschaltest. Downloads in Lossless sind optional.
 - **Wichtig:** Bluetooth überträgt technisch bedingt immer verlustbehaftet (AAC/SBC), auch bei AirPods. Echtes Lossless gibt es über Kabel, einen USB-DAC oder den iPhone-Lautsprecher. AirPlay überträgt in CD-Qualität.
+
+### Übergänge: Überblenden und AutoMix
+
+*Einstellungen › Übergänge* oder der Schalter ⤨ in der Warteschlange.
+
+- **AutoMix** (Standard) arbeitet wie bei Apple Music: Klang analysiert das Ende des laufenden und den Anfang des nächsten Titels. Blendet ein Song aus, startet der nächste in seinem Ausklang. Endet er hart, schließt der nächste ohne Pause an, ein leises Intro läuft schon unter dem Schlussakkord. Stille am Ende und am Anfang wird entfernt.
+- **Lautstärke und Tempo:** Ist der neue Titel lauter, setzt er leiser ein und erreicht über einige Sekunden seine normale Lautstärke. Liegen die Tempi nah beieinander (bis ±6 %, auch halbes oder doppeltes Tempo), passt Klang das Tempo des neuen Titels kurz an und legt die Schläge übereinander. Die Tonhöhe bleibt dabei erhalten. Danach kehrt das Tempo unmerklich zum Original zurück.
+- **Überblenden:** klassische, gleichmäßige Überblendung mit fester Dauer von 1 bis 12 Sekunden.
+- **Lückenlos bleibt**, was zusammengehört: aufeinanderfolgende Titel eines Albums, „Titel wiederholen“, der Schlaf-Timer „Ende des Titels“ und sehr kurze Titel. Über AirPlay wird nicht überblendet.
+- Im Player steht während eines Übergangs **AutoMix** bzw. **Überblenden**. Pause, Spulen oder Titelwechsel beenden ihn sofort.
+- **Daten:** Lokale Dateien und Downloads werden direkt analysiert. Bei Streams lädt Klang nur kurze Ausschnitte (Anfang bzw. Ende, im WLAN rund 1 MB pro Titel, über Mobilfunk etwa die Hälfte, im Datensparmodus gar nichts). Jedes Ergebnis wird gespeichert, damit jeder Titel nur einmal analysiert wird.
 
 ### Bluetooth & Ausgabegeräte
 
@@ -63,6 +74,7 @@ Playlists werden als eigene Playlists angelegt, Lieblingssongs als Favoriten mar
 - Mediathek, Verlauf, Einstellungen und Übertragungsberichte liegen nur auf dem iPhone.
 - Schlüssel (Jamendo- und Spotify-Client-ID) liegen ausschließlich in der **iOS-Keychain**. Das Spotify-Zugriffstoken bleibt nur im Arbeitsspeicher. Die Anmeldung läuft in einem privaten Browserfenster (PKCE, kein Client-Secret).
 - Anfragen gehen direkt an die jeweilige Quelle. Dabei sehen die Dienste deine IP-Adresse und den Suchbegriff.
+- Die Analyse für AutoMix läuft vollständig auf dem iPhone. Abgerufen werden nur die öffentlichen Audio-Dateien der freien Quellen, ohne Cookies und ohne Kennungen.
 - `PrivacyInfo.xcprivacy` (Privacy Manifest) ist enthalten.
 
 ## Installation
@@ -102,7 +114,7 @@ swift test                                            # Unit-Tests (ohne Netzwer
 KLANG_LIVE_TESTS=1 swift test --filter LiveAPITests   # gegen die echten Dienste
 ```
 
-Die Tests decken API-Clients und Decoding, Warteschlange (Zufall, Wiederholen), LRC-Songtexte, Suche und Ranking, Personalisierung, Lossless-Erkennung, CSV/JSON/M3U-Parser, Titelbereinigung, Abgleich, ZIP-Leser, PKCE (RFC-7636-Testvektor) und den Spotify-Client ab.
+Die Tests decken API-Clients und Decoding, Warteschlange (Zufall, Wiederholen), LRC-Songtexte, Suche und Ranking, Personalisierung, Lossless-Erkennung, CSV/JSON/M3U-Parser, Titelbereinigung, Abgleich, ZIP-Leser, PKCE (RFC-7636-Testvektor) und den Spotify-Client ab. Dazu kommen die Übergänge: Stille, Ein- und Ausblenden, Tempo und Schlaglage an synthetischen Signalen (auch mit menschlichem Timing), die Planung aller AutoMix-Fälle sowie MP3-Rahmen und ID3-Tags.
 
 ## Architektur
 
@@ -112,14 +124,15 @@ Klang/                       App (SwiftUI, MVVM, @Observable, SwiftData)
 ├── DesignSystem/            Farben, Maße, Karten, Zeilen, Cover-Pipeline
 ├── Features/                Jetzt hören, Entdecken, Radio, Mediathek, Suchen,
 │                            Player, Einstellungen, Übertragung
-├── Player/                  AVQueuePlayer-Steuerung, Audio-Session, Ausgabegeräte,
-│                            Formaterkennung, Sperrbildschirm, Songtexte
+├── Player/                  Zwei-Deck-Wiedergabe (AVQueuePlayer), Übergänge, Audio-Session,
+│                            Ausgabegeräte, Formaterkennung, Sperrbildschirm, Songtexte
 ├── Persistence/             SwiftData-Modelle, Mediathek, Einstellungen
 └── Services/                Downloads, Import, Netzwerk, Keychain, Dateien
 Packages/KlangCore/          Plattformunabhängiger Kern (nur Foundation, getestet)
 ├── Providers/               Audius, Jamendo, Internet Archive, Openverse, Radio Browser
 ├── Catalog/                 Zusammenführung der Quellen, Caching, Abgleich-Suche
 ├── Transfer/                Parser, oEmbed, Abgleich, Spotify-Client, PKCE, ZIP
+├── Transitions/             AutoMix: Analyse (Stille, Blenden, Tempo), Planung, MP3-Rahmen
 └── …                        Modelle, Warteschlange, Suche, Songtexte, Personalisierung
 ```
 

@@ -34,13 +34,56 @@ Klang besteht aus zwei Teilen:
 
 ## Wiedergabe
 
-`PlaybackController` steuert einen `AVQueuePlayer`:
+`PlaybackController` steuert zwei `AVQueuePlayer` („Decks“) im Wechsel:
 
-- Der nächste Titel wird vorgeladen, damit Übergänge nahtlos sind. Die Reihenfolge kommt aus `PlaybackQueue` (KlangCore): „Als Nächstes“, Zufall, Wiederholen, Verlauf.
+- Ohne Übergang wird der nächste Titel im aktiven Deck hinter den aktuellen gehängt, damit der Wechsel lückenlos ist. Mit Überblenden oder AutoMix liegt er stumm und pausiert auf dem freien Deck (siehe *Übergänge*). Die Reihenfolge kommt aus `PlaybackQueue` (KlangCore): „Als Nächstes“, Zufall, Wiederholen, Verlauf.
 - **Autoplay** und **Endlos-Sender** laden ähnliche Titel nach, wenn die Warteschlange endet. **Live-Radio** zeigt den aktuellen Titel aus den Stream-Metadaten an.
 - `NowPlayingService` versorgt Sperrbildschirm, Kontrollzentrum, Dynamic Island und Kopfhörer-Tasten über `MPNowPlayingInfoCenter` und `MPRemoteCommandCenter`.
 - `AudioSessionController` verwaltet die Audio-Session (Kategorie `.playback`), Unterbrechungen wie Anrufe, Routenwechsel und die bevorzugte Abtastrate.
 - Warteschlange und Position werden gesichert und nach einem Neustart wiederhergestellt.
+
+### Übergänge (Überblenden & AutoMix)
+
+Analyse und Planung sind reines Swift in KlangCore (`Transitions/`) und unter Linux getestet. Die App liefert nur die Samples und führt den Plan aus.
+
+**Analyse** (`TransitionAnalyzer`) – im 10-ms-Raster aus Mono-Samples:
+
+| Merkmal | Verfahren |
+|---|---|
+| Pegel | Lautheit über 400 ms; „typischer Pegel“ = 80. Perzentil |
+| Stille | Kurzzeitpegel über 50 ms; hörbar ab 35 dB unter dem typischen Pegel (zwischen −65 und −45 dBFS) |
+| Ein-/Ausblenden | Bereich unter „volle Lautstärke“ (6 dB unter dem typischen Pegel); Ausklang ab 2,5 s gilt als Ausblenden |
+| Tempo | Einsatzkurve aus Anstiegen im tiefen Band (150 Hz) und im Gesamtband. Die Hüllkurven sind bei 10 Hz geglättet, damit Schwebungen gehaltener Akkorde nicht als Rhythmus erscheinen. Autokorrelation 60–200 BPM mit leichter Bevorzugung um 120 BPM |
+| Schlaglage | Kammfilter über Periode (±3 %) und Phase, danach gewichtete Regression über die echten Einsatzspitzen. Sicherheit = Kontrast der Phase × Periodizität × Gleichmäßigkeit |
+
+Die Zeiten am Songende werden in Sekunden **vor dem Dateiende** gespeichert. Damit stimmen sie auch dann, wenn nur das Ende der Datei geladen wurde.
+
+**Planung** (`TransitionPlanner`):
+
+- *Überblenden:* feste Dauer von 1 bis 12 Sekunden, gleichmäßige Leistung (cos/sin), Stille entfernt.
+- *AutoMix:*
+  - **Ausblendender Titel:** Der nächste setzt im Ausklang ein. Die Überlappung beträgt 45 % des Ausklangs (2,5–8 s), bei leisem Intro 60 % (3–12 s).
+  - **Hartes Ende mit leisem Intro des nächsten:** Das Intro läuft unter dem Schluss (Stil *overlay*).
+  - **Hartes Ende ohne leises Intro:** nahtloser Anschluss mit 0,35 s Mikro-Überblendung.
+  - **Ohne Analyse:** 4 s Überblendung.
+- *Pegelangleich:* Ein lauterer neuer Titel startet um bis zu 6 dB leiser.
+- *Tempoangleich:* Liegen beide Raster mit Sicherheit ≥ 0,45 vor und weicht das (gefaltete) Tempo höchstens 6 % ab, wird die Rate des neuen Titels angepasst und sein erster Schlag auf einen Schlag des alten gelegt.
+- *Grenzen:* Höchstens 45 s werden abgeschnitten, nie vor der Hälfte eines Titels. Die Überlappung beträgt höchstens die halbe Länge des neuen Titels.
+- *Lückenlos:* aufeinanderfolgende Albumtitel und Titel unter 30 s.
+
+**Ausführung in der App:**
+
+1. `preloadNext` legt den nächsten Titel stumm auf das freie Deck (Puffer 12 s).
+2. `TransitionProfileStore` liefert die Profile:
+   - lokale Dateien direkt über `AVAudioFile`,
+   - bei Streams Ausschnitte per HTTP-Range: Anfang ab dem Ende des ID3-Tags, Ende per Suffix-Range nur bei MP3, Einstieg über `MPEGAudioScanner`,
+   - zwischengespeichert als JSON in `Caches/Transitions`.
+
+   Der Datensparmodus verhindert Analyse-Downloads (`allowsConstrainedNetworkAccess = false`).
+3. Das freie Deck wird auf die Startposition gesetzt (Stille übersprungen) und mit `preroll` vorbereitet.
+4. Ab drei Sekunden vor dem Startpunkt prüft eine Schleife im 20-ms-Takt. Am Startpunkt rechnet sie die Zielposition des laufenden Titels über dessen `timebase` in Host-Zeit um und startet das neue Deck mit `setRate(_:time:atHostTime:)`. So treffen die Schläge auch über Bluetooth genau aufeinander.
+5. Die Decks tauschen sofort die Rollen; Anzeige, Sperrbildschirm und Verlauf wechseln zum neuen Titel. Eine Schleife im 20-ms-Takt fährt die Lautstärkekurven (`TransitionPlan.gains`). Danach wird das alte Deck geleert, Pegel und Tempo kehren über 6 s zu 1 zurück.
+6. Pause, Spulen, Unterbrechungen und Titelwechsel beenden den Übergang sofort. Wird der Startpunkt verpasst, etwa nach dem Spulen, startet das vorbereitete Deck am Titelende direkt. Über AirPlay wird nicht überblendet.
 
 ### Lossless
 
@@ -97,11 +140,15 @@ TransferReport ──▶ Playlists anlegen/ergänzen, Favoriten, Mediathek, Beri
 
 ## Tests
 
-`Packages/KlangCore/Tests` enthält 109 Tests, davon 13 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
+`Packages/KlangCore/Tests` enthält 143 Tests, davon 13 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
 
 - das Decoding aller Provider anhand echter API-Antworten,
 - Warteschlange, Suche/Ranking, LRC und Personalisierung,
 - Lossless-Erkennung, Parser, Titelbereinigung und Abgleich,
-- den ZIP-Leser und die Spotify-Logik (PKCE-Testvektor aus RFC 7636).
+- den ZIP-Leser und die Spotify-Logik (PKCE-Testvektor aus RFC 7636),
+- die Übergänge:
+  - Die Analyse wird mit künstlichen Signalen geprüft (Schlagzeug mit und ohne menschliche Ungenauigkeit, Flächenklang, Rauschen, Ein- und Ausblenden, Stille). Tempo und Schlaglage müssen auf wenige Millisekunden stimmen. Bei Klangflächen und Rauschen darf kein Raster erkannt werden.
+  - Die Planung wird für alle AutoMix-Fälle sowie für Pegel- und Tempoangleich und die Grenzen geprüft.
+  - Der MP3-Rahmenscanner wird mit ID3-Tags und Störbytes geprüft.
 
 Die Live-Tests prüfen außerdem, dass die FLAC-Streams von Jamendo und dem Internet Archive erreichbar sind.
