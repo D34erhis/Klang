@@ -12,6 +12,14 @@ on:
   pull_request:
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS-Runner (bei Engpässen auf den anderen wechseln)'
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-latest
+        default: macos-15-intel
 
 concurrency:
   group: ios-build-${{ github.ref }}
@@ -36,9 +44,9 @@ jobs:
 
   simulator:
     name: App bauen und im iPhone-15-Simulator starten
-    # Intel-Macs: Die Apple-Silicon-Runner von GitHub sind oft ausgelastet
-    # (Jobs wurden nach 15 Minuten Wartezeit ohne Runner abgebrochen).
-    runs-on: macos-15-intel
+    # Standard: Intel-Mac. Bei Engpässen lässt sich der Lauf von Hand
+    # (workflow_dispatch) auf Apple Silicon (macos-latest) starten.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -132,7 +140,7 @@ jobs:
 
   ipa:
     name: Unsignierte IPA erzeugen
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     needs: simulator
     timeout-minutes: 60
     steps:
