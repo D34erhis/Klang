@@ -15,28 +15,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # KlangCore nutzt nur Foundation: die Unit-Tests laufen auf Linux.
+  # Das schont das Actions-Kontingent – macOS-Minuten zählen bei privaten Repos ein Vielfaches.
   core-tests:
     name: KlangCore-Tests
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
+    container: swift:6.1
     steps:
       - uses: actions/checkout@v4
 
-      - name: Neueste stabile Xcode-Version wählen
-        run: |
-          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
-          [ -z "$XCODE" ] && XCODE=/Applications/Xcode.app
-          sudo xcode-select -s "$XCODE"
-          xcodebuild -version
-
       - name: Unit-Tests
         working-directory: Packages/KlangCore
-        run: swift test
+        run: |
+          swift --version
+          swift test
 
   simulator:
     name: App bauen und im iPhone-15-Simulator starten
     runs-on: macos-latest
-    needs: core-tests
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
