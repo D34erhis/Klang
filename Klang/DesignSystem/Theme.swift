@@ -45,37 +45,10 @@ enum KlangMetrics {
     static let miniPlayerHeight: CGFloat = 60
 }
 
+/// Farbverläufe der Marke (App-Logo). Inhalte bekommen ihre Farben aus echten Covern.
 enum KlangGradients {
     static func linear(_ start: String, _ end: String) -> LinearGradient {
         LinearGradient(colors: [Color(hex: start), Color(hex: end)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-
-    static func genre(_ genre: Genre) -> LinearGradient {
-        linear(genre.gradientStartHex, genre.gradientEndHex)
-    }
-
-    static func mood(_ mood: Mood) -> LinearGradient {
-        linear(mood.gradientStartHex, mood.gradientEndHex)
-    }
-
-    static func mix(_ mix: SmartMix) -> LinearGradient {
-        linear(mix.gradientStartHex, mix.gradientEndHex)
-    }
-
-    /// Deterministischer Farbverlauf aus einem beliebigen Text (für Platzhalter).
-    static func seeded(_ seed: String) -> LinearGradient {
-        let palettes: [(String, String)] = [
-            ("#3A3A3C", "#636366"), ("#5E5CE6", "#BF5AF2"), ("#FF375F", "#FF9F0A"),
-            ("#30B0C7", "#5E5CE6"), ("#34C759", "#30B0C7"), ("#A2845E", "#FF9F0A"),
-            ("#1D2671", "#C33764"), ("#0A84FF", "#64D2FF")
-        ]
-        var hash = 5381
-        for scalar in seed.unicodeScalars {
-            hash = ((hash << 5) &+ hash) &+ Int(scalar.value)
-        }
-        // Über das Bitmuster rechnen: `abs(Int.min)` würde abstürzen.
-        let pick = palettes[Int(UInt(bitPattern: hash) % UInt(palettes.count))]
-        return linear(pick.0, pick.1)
     }
 }
 

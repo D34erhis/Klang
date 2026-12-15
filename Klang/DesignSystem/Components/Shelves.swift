@@ -30,6 +30,8 @@ struct TrackGridShelf: View {
     var rows = 4
     var origin: PlaybackOrigin? = nil
     var title: String? = nil
+    /// Chart-Platz neben dem Cover anzeigen.
+    var showsRank = false
 
     @Environment(PlaybackController.self) private var player
 
@@ -47,13 +49,13 @@ struct TrackGridShelf: View {
                     VStack(spacing: 0) {
                         ForEach(Array(columns[columnIndex].enumerated()), id: \.offset) { rowIndex, track in
                             let index = columnIndex * rows + rowIndex
-                            TrackRow(track: track) {
+                            TrackRow(track: track, leading: showsRank ? .rankedArtwork(index + 1) : .artwork) {
                                 player.play(tracks, startingAt: index, origin: origin, title: title)
                             }
                             .padding(.vertical, 4)
                             if rowIndex < columns[columnIndex].count - 1 {
                                 Divider()
-                                    .padding(.leading, 60)
+                                    .padding(.leading, showsRank ? 90 : 60)
                             }
                         }
                     }

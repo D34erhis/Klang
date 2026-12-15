@@ -104,59 +104,21 @@ private struct OptionalAspectRatio: ViewModifier {
     }
 }
 
-/// Platzhalter mit Farbverlauf und Symbol.
+/// Neutraler Platzhalter (grau mit Notensymbol), wie in Apple Music, solange kein Cover da ist.
 struct ArtworkPlaceholder: View {
     var symbol: String = "music.note"
+    /// Früher für zufällige Farbverläufe genutzt; bleibt für bestehende Aufrufe erhalten.
     var seed: String = ""
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                KlangGradients.seeded(seed)
-                    .opacity(0.55)
-                Rectangle().fill(.ultraThinMaterial).opacity(0.4)
+                Color(uiColor: .systemGray5)
                 Image(systemName: symbol)
-                    .font(.system(size: max(min(proxy.size.width, proxy.size.height) * 0.34, 10), weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .font(.system(size: max(min(proxy.size.width, proxy.size.height) * 0.3, 9), weight: .medium))
+                    .foregroundStyle(Color(uiColor: .systemGray2))
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-    }
-}
-
-/// Generiertes Cover für automatische Mixe (Farbverlauf mit großem Titel).
-struct MixArtwork: View {
-    let title: String
-    var subtitle: String = "Klang"
-    let gradient: LinearGradient
-    var symbol: String = "sparkles"
-    var cornerRadius: CGFloat = KlangMetrics.cardCorner
-
-    var body: some View {
-        GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
-            ZStack(alignment: .bottomLeading) {
-                gradient
-                Image(systemName: symbol)
-                    .font(.system(size: side * 0.55, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.18))
-                    .rotationEffect(.degrees(-12))
-                    .offset(x: side * 0.32, y: -side * 0.38)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                VStack(alignment: .leading, spacing: side * 0.02) {
-                    Text(subtitle.uppercased())
-                        .font(.system(size: max(side * 0.065, 7), weight: .bold))
-                        .tracking(1)
-                        .foregroundStyle(.white.opacity(0.85))
-                    Text(title)
-                        .font(.system(size: max(side * 0.13, 10), weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.6)
-                }
-                .padding(side * 0.08)
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }

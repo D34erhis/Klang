@@ -1,49 +1,38 @@
 import SwiftUI
 import KlangCore
 
-/// Farbiger Kopfbereich für Genre- und Stimmungsseiten.
-struct CategoryBanner: View {
-    let title: String
+/// Kopf von Genre- und Stimmungsseiten: Sender-Cover aus echten Titeln und Start-Knopf.
+struct CategoryHeader: View {
+    let seed: StationSeed
     let subtitle: String
-    let symbol: String
-    let gradient: LinearGradient
-    let stationTitle: String
     let startStation: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ZStack(alignment: .bottomLeading) {
-                gradient
-                Image(systemName: symbol)
-                    .font(.system(size: 150, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.18))
-                    .rotationEffect(.degrees(14))
-                    .offset(x: 40, y: 30)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.largeTitle.weight(.heavy))
-                        .foregroundStyle(.white)
+        HStack(alignment: .center, spacing: 16) {
+            StationSeedCover(seed: seed, pointSize: 112)
+                .frame(width: 112, height: 112)
+                .shadow(color: .black.opacity(0.15), radius: 10, y: 5)
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(seed.title)
+                        .font(.headline)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.7)
                     Text(subtitle)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                .padding(20)
+                Button(action: startStation) {
+                    Label("Sender starten", systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
             }
-            .frame(height: 190)
-            .clipShape(RoundedRectangle(cornerRadius: KlangMetrics.largeCorner + 4, style: .continuous))
-            .accessibilityElement(children: .combine)
-
-            Button(action: startStation) {
-                Label(stationTitle, systemImage: "dot.radiowaves.left.and.right")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(FilledPillButtonStyle())
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, KlangMetrics.horizontalPadding)
-        .padding(.top, 8)
+        .padding(.top, 4)
     }
 }
 
@@ -60,13 +49,7 @@ struct GenreDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: KlangMetrics.sectionSpacing) {
-                CategoryBanner(
-                    title: genre.name,
-                    subtitle: "Angesagt, neu und live im Radio",
-                    symbol: genre.symbolName,
-                    gradient: KlangGradients.genre(genre),
-                    stationTitle: "\(genre.name) Station starten"
-                ) {
+                CategoryHeader(seed: .genre(genre), subtitle: "Endlos-Sender mit angesagter Musik") {
                     Task { await player.playStation(.genre(genre)) }
                 }
 
@@ -84,7 +67,7 @@ struct GenreDetailView: View {
             .padding(.bottom, 24)
         }
         .navigationTitle(genre.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -184,13 +167,7 @@ struct MoodDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                CategoryBanner(
-                    title: mood.name,
-                    subtitle: mood.category == .mood ? "Musik für deine Stimmung" : "Der passende Soundtrack",
-                    symbol: mood.symbolName,
-                    gradient: KlangGradients.mood(mood),
-                    stationTitle: "Endlos-Sender starten"
-                ) {
+                CategoryHeader(seed: .mood(mood), subtitle: mood.category == .mood ? "Musik für deine Stimmung, endlos" : "Der passende Soundtrack, endlos") {
                     Task { await player.playStation(.mood(mood)) }
                 }
 
@@ -224,7 +201,7 @@ struct MoodDetailView: View {
             .padding(.bottom, 24)
         }
         .navigationTitle(mood.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .task {
             await load()
         }

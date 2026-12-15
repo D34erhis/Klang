@@ -158,16 +158,12 @@ struct BrowseView: View {
                     }
                     .task { await model.loadNewSongs() }
 
-                    ShelfSection(title: "Top-Songs des Monats", state: model.monthlyTop, isEmpty: { $0.isEmpty }, seeAll: { _ in
+                    ShelfSection(title: "Charts", subtitle: "Die Top-Songs des Monats", state: model.monthlyTop, isEmpty: { $0.isEmpty }, seeAll: { _ in
                         router.open(.charts)
-                    }) { tracks in
-                        HorizontalShelf(items: tracks) { track in
-                            TrackCard(track: track, queue: tracks, origin: .stationSeed(.trending))
-                        }
+                    }, placeholderHeight: 260) { tracks in
+                        TrackGridShelf(tracks: tracks, origin: .stationSeed(.trending), title: "Charts", showsRank: true)
                     }
                     .task { await model.loadMonthlyTop() }
-
-                    chartsShortcut
                 }
 
                 categoryShelf(title: "Stimmungen", moods: Mood.moods)
@@ -192,7 +188,7 @@ struct BrowseView: View {
                     SectionHeader(title: "Genres")
                     LazyVGrid(columns: genreColumns, spacing: 12) {
                         ForEach(Genre.all) { genre in
-                            GenreTile(genre: genre, height: 100)
+                            GenreTile(genre: genre, height: 104)
                         }
                     }
                     .padding(.horizontal, KlangMetrics.horizontalPadding)
@@ -241,47 +237,13 @@ struct BrowseView: View {
         }
     }
 
-    // MARK: - Charts
-
-    private var chartsShortcut: some View {
-        Button {
-            router.open(.charts)
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 54, height: 54)
-                    .background(KlangGradients.linear("#FF2E5B", "#8E5CF7"), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Charts")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("Top-Songs, -Alben und -Playlists nach Genre und Zeitraum")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(14)
-            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: KlangMetrics.largeCorner, style: .continuous))
-        }
-        .buttonStyle(.pressable)
-        .padding(.horizontal, KlangMetrics.horizontalPadding)
-    }
-
     // MARK: - Stimmungen & Aktivitäten
 
     private func categoryShelf(title: String, moods: [Mood]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: title)
-            HorizontalShelf(items: moods, itemWidth: 170) { mood in
-                MoodTile(mood: mood, height: 96)
+            HorizontalShelf(items: moods, itemWidth: 176) { mood in
+                MoodTile(mood: mood, height: 104)
             }
         }
     }
@@ -291,7 +253,7 @@ struct BrowseView: View {
     private var stationSeeds: some View {
         let seeds: [StationSeed] = [.trending] + Genre.all.prefix(9).map { StationSeed.genre($0) }
         return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Klang Sender", subtitle: "Endlose Musik nach Genre – tippen zum Starten")
+            SectionHeader(title: "Sender nach Genre", subtitle: "Endlose Musik – tippen zum Starten")
             HorizontalShelf(items: seeds.map(IdentifiedSeed.init)) { item in
                 StationSeedCard(seed: item.seed)
             }

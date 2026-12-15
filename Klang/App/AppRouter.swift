@@ -97,6 +97,10 @@ final class AppRouter {
         if let raw = UserDefaults.standard.string(forKey: "klang.startTab"), let tab = AppTab(rawValue: raw) {
             selectedTab = tab
         }
+        // Genre-Seite direkt öffnen (`-klang.openGenre electronic`).
+        if let genreID = UserDefaults.standard.string(forKey: "klang.openGenre"), let genre = Genre.with(id: genreID) {
+            paths[selectedTab] = [.genre(genre)]
+        }
         #endif
     }
 

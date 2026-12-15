@@ -39,8 +39,23 @@ struct RootView: View {
                     try? await Task.sleep(nanoseconds: 400_000_000)
                     router.present(.welcome)
                 }
+                #if DEBUG
+                await runScreenshotDemoIfRequested()
+                #endif
             }
     }
+
+    #if DEBUG
+    /// Nur für die automatischen Simulator-Screenshots (`-klang.demoPlayer YES`):
+    /// spielt angesagte Songs und öffnet den Vollbild-Player.
+    private func runScreenshotDemoIfRequested() async {
+        guard UserDefaults.standard.bool(forKey: "klang.demoPlayer") else { return }
+        guard let tracks = try? await MusicCatalog.shared.trendingTracks(limit: 40), !tracks.isEmpty else { return }
+        player.play(tracks, startingAt: 0, origin: .stationSeed(.trending), title: "Angesagte Songs")
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        router.isPlayerPresented = true
+    }
+    #endif
 
     @ViewBuilder
     private var tabs: some View {

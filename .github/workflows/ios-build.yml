@@ -146,6 +146,20 @@ jobs:
             check_running "Tab $TAB (dunkel)"
           done
 
+          # Genre-Seite und Vollbild-Player (Startargumente gibt es nur in Debug-Builds)
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl terminate "$UDID" de.klang.app || true
+          xcrun simctl launch "$UDID" de.klang.app -settings.didShowWelcome YES -klang.startTab browse -klang.openGenre electronic
+          sleep 14
+          xcrun simctl io "$UDID" screenshot screenshots/4-genre-hell.png
+          check_running "Genre-Seite"
+
+          xcrun simctl terminate "$UDID" de.klang.app || true
+          xcrun simctl launch "$UDID" de.klang.app -settings.didShowWelcome YES -klang.demoPlayer YES
+          sleep 20
+          xcrun simctl io "$UDID" screenshot screenshots/5-player.png
+          check_running "Player"
+
       - name: Screenshots hochladen
         if: always()
         uses: actions/upload-artifact@v4

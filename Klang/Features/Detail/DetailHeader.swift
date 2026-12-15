@@ -28,17 +28,14 @@ struct DetailHeader<Artwork: View>: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
                 if let subtitle, !subtitle.isEmpty {
-                    Button {
-                        subtitleAction?()
-                    } label: {
-                        Text(subtitle)
-                            .font(.title3)
-                            .foregroundStyle(.tint)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
+                    if let subtitleAction {
+                        Button(action: subtitleAction) {
+                            subtitleText(subtitle)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        subtitleText(subtitle)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(subtitleAction == nil)
                 }
                 if let meta, !meta.isEmpty {
                     Text(meta)
@@ -231,5 +228,15 @@ struct CollectionToolbarButtons: View {
             }
             .accessibilityLabel("Weitere Optionen")
         }
+    }
+}
+
+extension DetailHeader {
+    fileprivate func subtitleText(_ text: String) -> some View {
+        Text(text)
+            .font(.title3)
+            .foregroundStyle(.tint)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
     }
 }

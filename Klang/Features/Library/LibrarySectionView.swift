@@ -760,7 +760,7 @@ struct LibraryPlaylistsView: View {
                 ForEach(SmartMix.allCases) { mix in
                     NavigationLink(value: Route.smartMix(mix)) {
                         HStack(spacing: 14) {
-                            MixArtwork(title: mix.title, gradient: KlangGradients.mix(mix), symbol: mix.symbolName, cornerRadius: KlangMetrics.smallCorner + 2)
+                            SmartMixCover(mix: mix, pointSize: 56, cornerRadius: KlangMetrics.smallCorner + 2)
                                 .frame(width: 56, height: 56)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(mix.title)

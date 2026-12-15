@@ -28,7 +28,7 @@ struct SmartMixView: View {
                     play: { player.play(tracks, shuffle: false, origin: origin, title: mix.title) },
                     shuffle: { player.play(tracks, shuffle: true, origin: origin, title: mix.title) }
                 ) {
-                    MixArtwork(title: mix.title, gradient: KlangGradients.mix(mix), symbol: mix.symbolName, cornerRadius: KlangMetrics.largeCorner)
+                    SmartMixCover(mix: mix, pointSize: 264, cornerRadius: KlangMetrics.largeCorner)
                 }
 
                 Text(mix.subtitle)

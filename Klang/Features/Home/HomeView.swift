@@ -303,13 +303,13 @@ struct HomeView: View {
         let profile = library.listeningProfile()
         for mix in SmartMix.allCases where library.canBuild(mix) && (online || !mix.needsNetwork) {
             if (mix == .discoveryMix || mix == .chillMix) && !catalogEnabled { continue }
-            items.append(TopPick(id: "mix-\(mix.rawValue)", kind: .mix(mix), caption: mix.needsNetwork ? "Für dich gemischt" : "Aus deiner Mediathek"))
+            items.append(TopPick(id: "mix-\(mix.rawValue)", kind: .mix(mix), caption: mix.needsNetwork ? "Für dich" : "Aus deiner Mediathek"))
         }
         if online && catalogEnabled {
             if let genre = profile.topGenres.compactMap({ Genre.matching($0) }).first {
                 items.insert(TopPick(id: "seed-genre", kind: .station(.genre(genre)), caption: "Dein Lieblingsgenre"), at: min(1, items.count))
             }
-            items.append(TopPick(id: "seed-trending", kind: .station(.trending), caption: "Endlos-Sender"))
+            items.append(TopPick(id: "seed-trending", kind: .station(.trending), caption: "Sender für dich"))
         }
         return items
     }
@@ -324,7 +324,7 @@ struct HomeView: View {
                     LazyHStack(alignment: .top, spacing: KlangMetrics.shelfSpacing) {
                         ForEach(items) { item in
                             topPickCard(item)
-                                .frame(width: 250)
+                                .frame(width: 256)
                         }
                     }
                     .scrollTargetLayout()
@@ -340,27 +340,28 @@ struct HomeView: View {
     private func topPickCard(_ item: TopPick) -> some View {
         switch item.kind {
         case .mix(let mix):
-            LargeFeatureCard(caption: item.caption, title: mix.title, subtitle: mix.subtitle) {
-                router.open(.smartMix(mix))
-            } artwork: {
-                MixArtwork(title: mix.title, gradient: KlangGradients.mix(mix), symbol: mix.symbolName, cornerRadius: KlangMetrics.largeCorner)
+            CoverPreviewReader(.mix(mix)) { preview in
+                TopPickCard(
+                    caption: item.caption,
+                    title: mix.title,
+                    description: preview?.featuring ?? mix.subtitle,
+                    artworks: preview?.artworks ?? []
+                ) {
+                    router.open(.smartMix(mix))
+                }
             }
         case .station(let seed):
-            LargeFeatureCard(caption: item.caption, title: seed.title, subtitle: seed.subtitle) {
-                Task { await player.playStation(seed) }
-            } artwork: {
-                MixArtwork(title: seed.title, subtitle: "Klang Sender", gradient: seedGradient(seed), symbol: "dot.radiowaves.left.and.right", cornerRadius: KlangMetrics.largeCorner)
+            CoverPreviewReader(.station(seed)) { preview in
+                TopPickCard(
+                    caption: item.caption,
+                    title: seed.title,
+                    description: preview?.featuring ?? seed.subtitle,
+                    artworks: preview?.artworks ?? [],
+                    isStation: true
+                ) {
+                    Task { await player.playStation(seed) }
+                }
             }
-        }
-    }
-
-    private func seedGradient(_ seed: StationSeed) -> LinearGradient {
-        switch seed {
-        case .genre(let genre): return KlangGradients.genre(genre)
-        case .mood(let mood): return KlangGradients.mood(mood)
-        case .trending: return KlangGradients.linear("#FF2E5B", "#FF9F0A")
-        case .artist(let artist): return KlangGradients.seeded(artist.name)
-        case .track(let track): return KlangGradients.seeded(track.title)
         }
     }
 

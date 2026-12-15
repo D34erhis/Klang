@@ -225,28 +225,36 @@ struct LibraryView: View {
         }
     }
 
+    /// Hinweis statt „Zuletzt hinzugefügt“, solange die Mediathek leer ist (kompakt, ohne großes Symbol).
     private var emptyLibrary: some View {
-        ContentUnavailableView {
-            Label("Deine Mediathek ist leer", systemImage: "square.stack")
-        } description: {
-            Text("Füge Songs, Alben und Playlists mit „+“ hinzu, übertrage deine Mediathek aus einem anderen Dienst oder importiere eigene Musikdateien.")
-        } actions: {
-            Button {
-                router.selectedTab = .browse
-            } label: {
-                Text("Musik entdecken")
-                    .fontWeight(.semibold)
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Zuletzt hinzugefügt")
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Hier erscheinen Songs, Alben und Playlists, sobald du sie zu deiner Mediathek hinzufügst. Über „+“ überträgst du deine Mediathek aus einem anderen Dienst oder importierst eigene Musikdateien.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Button {
+                        router.selectedTab = .browse
+                    } label: {
+                        Text("Musik entdecken")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    Button {
+                        router.present(.libraryTransfer)
+                    } label: {
+                        Text("Übertragen")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            Button("Von Spotify, YouTube Music oder SoundCloud übertragen") {
-                router.present(.libraryTransfer)
-            }
-            Button("Dateien importieren") {
-                showsFileImporter = true
-            }
+            .padding(.horizontal, KlangMetrics.horizontalPadding)
         }
-        .padding(.top, 20)
     }
 }
 

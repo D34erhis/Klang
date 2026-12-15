@@ -116,8 +116,6 @@ struct RadioView: View {
                         await model.loadNearby(countryCode: settings.radioCountryCode)
                     }
 
-                    tagGrid
-
                     ShelfSection(title: "Gerade angesagt", subtitle: "Was weltweit gerade gehört wird", state: model.trending, isEmpty: { $0.isEmpty }, seeAll: { stations in
                         router.open(.stations(title: "Gerade angesagt", stations: stations))
                     }, placeholderHeight: 190) { stations in
@@ -135,6 +133,8 @@ struct RadioView: View {
                         }
                     }
                     .task { await model.loadWorldwide() }
+
+                    tagGrid
 
                     Text("Senderverzeichnis: radio-browser.info (Community-Datenbank). Streams werden direkt von den Sendern geladen.")
                         .font(.footnote)
@@ -205,9 +205,9 @@ struct RadioView: View {
     private var featuredStations: some View {
         if settings.isEnabled(.audius) && network.isOnline {
             VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Klang Sender", subtitle: "Endlose Musik, die zu dir passt")
+                SectionHeader(title: "Sender für dich", subtitle: "Endlose Musik nach deinem Geschmack")
                 HorizontalShelf(items: featuredSeeds.map(IdentifiedSeed.init), itemWidth: 200) { item in
-                    StationSeedCard(seed: item.seed)
+                    StationSeedCard(seed: item.seed, pointSize: 200)
                 }
             }
         }
@@ -251,30 +251,30 @@ struct RadioView: View {
     private var tagGrid: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "Sender nach Kategorie")
-            ScrollView(.horizontal) {
-                LazyHGrid(rows: [GridItem(.fixed(44), spacing: 10), GridItem(.fixed(44), spacing: 10)], spacing: 10) {
-                    ForEach(RadioTag.curated) { tag in
-                        Button {
-                            router.open(.radioTag(tag: tag.tag, title: "\(tag.title) Radio"))
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: tag.symbol)
-                                    .foregroundStyle(.tint)
-                                    .frame(width: 22)
-                                Text(tag.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(height: 44)
-                            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(RadioTag.curated) { tag in
+                    Button {
+                        router.open(.radioTag(tag: tag.tag, title: "\(tag.title) Radio"))
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(tag.title)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
                         }
-                        .buttonStyle(.pressable)
+                        .padding(.horizontal, 14)
+                        .frame(height: 50)
+                        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.pressable)
                 }
             }
-            .scrollIndicators(.hidden)
-            .contentMargins(.horizontal, KlangMetrics.horizontalPadding, for: .scrollContent)
+            .padding(.horizontal, KlangMetrics.horizontalPadding)
         }
     }
 }

@@ -136,12 +136,7 @@ struct ArtistDetailView: View {
         if let url {
             ArtworkImage(url: url, pointSize: width, cornerRadius: 0, aspectRatio: nil, placeholderSymbol: "music.mic", placeholderSeed: name)
         } else {
-            ZStack {
-                KlangGradients.seeded(name)
-                Image(systemName: "music.mic")
-                    .font(.system(size: 96, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.35))
-            }
+            ArtistMonogram(name: name)
         }
     }
 

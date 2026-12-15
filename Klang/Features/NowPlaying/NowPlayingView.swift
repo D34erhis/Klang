@@ -153,16 +153,22 @@ struct NowPlayingView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                Button {
-                    openArtist()
-                } label: {
+                if player.isRadio {
                     Text(player.displaySubtitle)
                         .font(.title3)
                         .foregroundStyle(.white.opacity(0.65))
                         .lineLimit(1)
+                } else {
+                    Button {
+                        openArtist()
+                    } label: {
+                        Text(player.displaySubtitle)
+                            .font(.title3)
+                            .foregroundStyle(.white.opacity(0.65))
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .disabled(player.isRadio)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             favoriteButton

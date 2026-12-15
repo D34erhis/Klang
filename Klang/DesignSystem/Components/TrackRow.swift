@@ -33,6 +33,8 @@ struct NowPlayingIndicator: View {
 struct TrackRow: View {
     enum Leading {
         case artwork
+        /// Cover mit Chart-Platz daneben (wie die Charts in Apple Music).
+        case rankedArtwork(Int)
         case number(Int?)
         case none
     }
@@ -90,9 +92,10 @@ struct TrackRow: View {
             Menu {
                 TrackMenuItems(track: track, context: menuContext)
             } label: {
+                // Feste Farbe statt `.secondary`: sonst wird der Knopf blass in der Akzentfarbe gezeichnet.
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(uiColor: .secondaryLabel))
                     .frame(width: 30, height: 36)
                     .contentShape(Rectangle())
             }
@@ -136,23 +139,35 @@ struct TrackRow: View {
         }
     }
 
+    private var rowArtwork: some View {
+        ArtworkImage(
+            url: track.artwork?.url(forPointSize: 48),
+            pointSize: 48,
+            cornerRadius: KlangMetrics.smallCorner,
+            placeholderSeed: track.albumTitle ?? track.title
+        )
+        .frame(width: 48, height: 48)
+        .overlay {
+            if isCurrent {
+                RoundedRectangle(cornerRadius: KlangMetrics.smallCorner, style: .continuous)
+                    .fill(.black.opacity(0.45))
+                NowPlayingIndicator(isAnimating: player.isPlaying, style: AnyShapeStyle(.white))
+            }
+        }
+    }
+
     @ViewBuilder
     private var leadingView: some View {
         switch leading {
         case .artwork:
-            ArtworkImage(
-                url: track.artwork?.url(forPointSize: 48),
-                pointSize: 48,
-                cornerRadius: KlangMetrics.smallCorner,
-                placeholderSeed: track.albumTitle ?? track.title
-            )
-            .frame(width: 48, height: 48)
-            .overlay {
-                if isCurrent {
-                    RoundedRectangle(cornerRadius: KlangMetrics.smallCorner, style: .continuous)
-                        .fill(.black.opacity(0.45))
-                    NowPlayingIndicator(isAnimating: player.isPlaying, style: AnyShapeStyle(.white))
-                }
+            rowArtwork
+        case .rankedArtwork(let rank):
+            HStack(spacing: 12) {
+                rowArtwork
+                Text("\(rank)")
+                    .font(.body.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.primary)
+                    .frame(minWidth: 18, alignment: .center)
             }
         case .number(let number):
             ZStack {

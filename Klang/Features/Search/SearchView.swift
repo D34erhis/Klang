@@ -598,10 +598,10 @@ private struct SearchHome: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    SectionHeader(title: "Genres")
+                    SectionHeader(title: "Kategorien durchsuchen")
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(Genre.all) { genre in
-                            GenreTile(genre: genre, height: 96)
+                            GenreTile(genre: genre, height: 108)
                         }
                     }
                     .padding(.horizontal, KlangMetrics.horizontalPadding)
@@ -611,7 +611,7 @@ private struct SearchHome: View {
                     SectionHeader(title: "Stimmungen & Aktivitäten")
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(Mood.all) { mood in
-                            MoodTile(mood: mood, height: 96)
+                            MoodTile(mood: mood, height: 108)
                         }
                     }
                     .padding(.horizontal, KlangMetrics.horizontalPadding)

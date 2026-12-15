@@ -7,36 +7,44 @@ struct SectionHeader: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
-        Button {
-            action?()
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(title)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if action != nil {
-                        Image(systemName: "chevron.right")
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .imageScale(.small)
-                    }
-                    Spacer(minLength: 0)
+        Group {
+            if let action {
+                Button(action: action) {
+                    label
                 }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                .buttonStyle(.plain)
+            } else {
+                // Ohne Aktion kein (deaktivierter) Knopf – sonst würde der Titel grau dargestellt.
+                label
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(action == nil)
         .padding(.horizontal, KlangMetrics.horizontalPadding)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(title)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if action != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .imageScale(.small)
+                }
+                Spacer(minLength: 0)
+            }
+            if let subtitle {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 

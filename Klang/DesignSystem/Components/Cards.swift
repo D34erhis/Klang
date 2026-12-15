@@ -163,7 +163,8 @@ struct TrackCard: View {
     }
 }
 
-/// Cover eines Radiosenders: Farbverlauf mit Sender-Logo.
+/// Cover eines Radiosenders: Sender-Logo vor einer unscharfen, vergrößerten Fassung
+/// desselben Logos – so passen die Farben immer zum Sender.
 struct StationArtwork: View {
     let station: RadioStation
     var cornerRadius: CGFloat = KlangMetrics.cardCorner
@@ -172,34 +173,43 @@ struct StationArtwork: View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
             ZStack {
-                KlangGradients.seeded(station.name)
+                Color(uiColor: .systemGray5)
                 if let url = station.faviconURL?.upgradedToHTTPS {
+                    PipelineImage(url: url, pointSize: side * 0.66)
+                        .scaleEffect(1.5)
+                        .blur(radius: max(side * 0.1, 4))
+                        .overlay(Color.black.opacity(0.06))
                     ArtworkImage(
                         url: url,
-                        pointSize: side * 0.6,
-                        cornerRadius: side * 0.12,
-                        placeholderSymbol: "antenna.radiowaves.left.and.right",
-                        placeholderSeed: station.name
+                        pointSize: side * 0.66,
+                        cornerRadius: side * 0.14,
+                        placeholderSymbol: "antenna.radiowaves.left.and.right"
                     )
-                    .frame(width: side * 0.6, height: side * 0.6)
-                    .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                    .frame(width: side * 0.66, height: side * 0.66)
+                    .shadow(color: .black.opacity(0.16), radius: max(side * 0.04, 2), y: max(side * 0.015, 1))
                 } else {
-                    VStack(spacing: side * 0.04) {
+                    VStack(spacing: side * 0.05) {
                         Image(systemName: "antenna.radiowaves.left.and.right")
-                            .font(.system(size: side * 0.28, weight: .semibold))
-                        Text(station.name)
-                            .font(.system(size: max(side * 0.1, 9), weight: .bold, design: .rounded))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, side * 0.08)
+                            .font(.system(size: side * 0.26, weight: .semibold))
+                        if side > 90 {
+                            Text(station.name)
+                                .font(.system(size: max(side * 0.09, 9), weight: .bold))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, side * 0.08)
+                        }
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(uiColor: .systemGray))
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
     }
 }
 
@@ -232,10 +242,9 @@ struct StationCard: View {
     }
 }
 
-/// Karte für automatische Mixe.
+/// Karte für automatische Mixe (Cover aus den enthaltenen Titeln).
 struct MixCard: View {
     let mix: SmartMix
-    var showsCaption = true
     @Environment(AppRouter.self) private var router
 
     var body: some View {
@@ -243,39 +252,26 @@ struct MixCard: View {
             router.open(.smartMix(mix))
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                MixArtwork(title: mix.title, subtitle: "Klang", gradient: KlangGradients.mix(mix), symbol: mix.symbolName)
-                if showsCaption {
-                    CardCaption(title: mix.title, subtitle: mix.subtitle)
-                }
+                SmartMixCover(mix: mix)
+                CardCaption(title: mix.title, subtitle: mix.subtitle)
             }
         }
         .buttonStyle(.pressable)
     }
 }
 
-/// Karte für einen Endlos-Sender (Genre, Stimmung, Hits).
+/// Karte für einen Endlos-Sender (Genre, Stimmung, Hits, Künstler:in).
 struct StationSeedCard: View {
     let seed: StationSeed
-    var gradient: LinearGradient? = nil
+    var pointSize: CGFloat = KlangMetrics.cardWidth
     @Environment(PlaybackController.self) private var player
-
-    private var resolvedGradient: LinearGradient {
-        if let gradient { return gradient }
-        switch seed {
-        case .genre(let genre): return KlangGradients.genre(genre)
-        case .mood(let mood): return KlangGradients.mood(mood)
-        case .trending: return KlangGradients.linear("#FF2E5B", "#FF9F0A")
-        case .artist(let artist): return KlangGradients.seeded(artist.name)
-        case .track(let track): return KlangGradients.seeded(track.title)
-        }
-    }
 
     var body: some View {
         Button {
             Task { await player.playStation(seed) }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                MixArtwork(title: seed.title, subtitle: "Klang Sender", gradient: resolvedGradient, symbol: "dot.radiowaves.left.and.right")
+                StationSeedCover(seed: seed, pointSize: pointSize)
                 CardCaption(title: seed.title, subtitle: seed.subtitle)
             }
         }
@@ -283,7 +279,7 @@ struct StationSeedCard: View {
     }
 }
 
-/// Genre-Kachel (Entdecken, Suchen).
+/// Genre-Kachel mit echtem Cover (Entdecken, Suchen).
 struct GenreTile: View {
     let genre: Genre
     var height: CGFloat = 110
@@ -293,7 +289,7 @@ struct GenreTile: View {
         Button {
             router.open(.genre(genre))
         } label: {
-            CategoryTileLabel(title: genre.name, symbol: genre.symbolName, gradient: KlangGradients.genre(genre), height: height)
+            CategoryTile(title: genre.name, key: .genre(genre), baseColor: Color(hex: genre.gradientStartHex), height: height)
         }
         .buttonStyle(.pressable)
         .contextMenu {
@@ -302,6 +298,7 @@ struct GenreTile: View {
     }
 }
 
+/// Stimmungs- bzw. Aktivitäts-Kachel mit echtem Cover.
 struct MoodTile: View {
     let mood: Mood
     var height: CGFloat = 110
@@ -311,37 +308,9 @@ struct MoodTile: View {
         Button {
             router.open(.mood(mood))
         } label: {
-            CategoryTileLabel(title: mood.name, symbol: mood.symbolName, gradient: KlangGradients.mood(mood), height: height)
+            CategoryTile(title: mood.name, key: .mood(mood), baseColor: Color(hex: mood.gradientStartHex), height: height)
         }
         .buttonStyle(.pressable)
-    }
-}
-
-struct CategoryTileLabel: View {
-    let title: String
-    let symbol: String
-    let gradient: LinearGradient
-    var height: CGFloat = 110
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            gradient
-            Image(systemName: symbol)
-                .font(.system(size: height * 0.62, weight: .bold))
-                .foregroundStyle(.white.opacity(0.22))
-                .rotationEffect(.degrees(18))
-                .offset(x: height * 0.18, y: height * 0.1)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            Text(title)
-                .font(.headline.weight(.bold))
-                .foregroundStyle(.white)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .padding(12)
-        }
-        .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: KlangMetrics.largeCorner, style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -377,12 +346,7 @@ struct UserPlaylistCover: View {
                     } else if let first = urls.first {
                         ArtworkImage(url: first, pointSize: pointSize, cornerRadius: 0, placeholderSeed: playlist.name)
                     } else {
-                        ZStack {
-                            KlangGradients.seeded(playlist.name)
-                            Image(systemName: "music.note.list")
-                                .font(.system(size: pointSize * 0.3, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                        }
+                        ArtworkPlaceholder(symbol: "music.note.list")
                     }
                 }
             }
@@ -495,7 +459,8 @@ struct HeroCard: View {
                         .lineLimit(1)
                 }
                 ZStack(alignment: .trailing) {
-                    ArtworkImage(url: artworkURL, pointSize: 120, cornerRadius: 0, aspectRatio: nil, placeholderSeed: title)
+                    Color(uiColor: .systemGray5)
+                    PipelineImage(url: artworkURL, pointSize: 120)
                         .scaleEffect(1.4)
                         .blur(radius: 28)
                         .overlay(Color.black.opacity(0.18))
@@ -511,35 +476,3 @@ struct HeroCard: View {
     }
 }
 
-/// Große quadratische Karte (Top-Tipps auf „Jetzt hören“).
-struct LargeFeatureCard<Artwork: View>: View {
-    let caption: String
-    let title: String
-    let subtitle: String
-    let action: () -> Void
-    @ViewBuilder let artwork: () -> Artwork
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(caption)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                artwork()
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
-        }
-        .buttonStyle(.pressable)
-    }
-}

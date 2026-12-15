@@ -144,13 +144,8 @@ struct PlaylistEditorView: View {
         } else if case .edit(let id) = mode, let playlist = library.playlist(id: id), playlist.coverImageData == nil || coverData != nil {
             UserPlaylistCover(playlist: playlist, cornerRadius: KlangMetrics.largeCorner, pointSize: 180)
         } else {
-            ZStack {
-                KlangGradients.seeded(trimmedName.isEmpty ? "Neue Playlist" : trimmedName)
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 56, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.9))
-            }
-            .clipShape(RoundedRectangle(cornerRadius: KlangMetrics.largeCorner, style: .continuous))
+            ArtworkPlaceholder(symbol: "music.note.list")
+                .clipShape(RoundedRectangle(cornerRadius: KlangMetrics.largeCorner, style: .continuous))
         }
     }
 
