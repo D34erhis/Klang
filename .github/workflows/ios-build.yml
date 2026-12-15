@@ -7,7 +7,10 @@ name: iOS-Build
 on:
   push:
     branches: [main]
+    # Reine Text-Änderungen lösen keinen (teuren) macOS-Build aus.
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 concurrency:
