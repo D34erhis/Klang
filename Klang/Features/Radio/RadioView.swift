@@ -185,29 +185,64 @@ struct RadioView: View {
 
     // MARK: - Klang-Sender
 
-    private var featuredSeeds: [StationSeed] {
+    /// Große Sender oben (wie die Sender-Karten am Anfang des Radio-Tabs in Apple Music).
+    /// Lieblingsgenre aus dem Hörverlauf (nur auf dem Gerät berechnet).
+    private var favoriteGenre: Genre? {
+        library.listeningProfile().topGenres.compactMap { Genre.matching($0) }.first { $0.audiusGenre != nil }
+    }
+
+    private var heroSeeds: [StationSeed] {
         var seeds: [StationSeed] = [.trending]
         let profile = library.listeningProfile()
-        if let genre = profile.topGenres.compactMap({ Genre.matching($0) }).first {
+        if let genre = favoriteGenre {
             seeds.append(.genre(genre))
         }
         if let artist = profile.topArtists.first(where: { MusicCatalog.shared.canOpen(id: $0.id) }),
            let id = artist.id, let parsed = MusicCatalog.parseID(id) {
             seeds.append(.artist(Artist(source: parsed.source, sourceID: parsed.sourceID, name: artist.name)))
         }
-        for mood in Mood.all.prefix(6) where seeds.count < 7 {
-            seeds.append(.mood(mood))
+        for genre in Genre.all.prefix(6) where seeds.count < 5 {
+            let seed = StationSeed.genre(genre)
+            if !seeds.contains(seed) {
+                seeds.append(seed)
+            }
         }
         return seeds
+    }
+
+    private func heroCaption(for seed: StationSeed) -> String {
+        switch seed {
+        case .trending: return "Klang Sender"
+        case .genre(let genre): return genre == favoriteGenre ? "Dein Lieblingsgenre" : "Genre-Sender"
+        case .artist: return "Sender für dich"
+        case .mood: return "Stimmung"
+        case .track: return "Sender für dich"
+        }
     }
 
     @ViewBuilder
     private var featuredStations: some View {
         if settings.isEnabled(.audius) && network.isOnline {
+            let heroes = heroSeeds
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: KlangMetrics.shelfSpacing) {
+                    ForEach(heroes.map(IdentifiedSeed.init)) { item in
+                        StationHeroCard(seed: item.seed, caption: heroCaption(for: item.seed))
+                            .containerRelativeFrame(.horizontal) { length, _ in
+                                length - KlangMetrics.horizontalPadding * 2
+                            }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, KlangMetrics.horizontalPadding, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+
             VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Sender für dich", subtitle: "Endlose Musik nach deinem Geschmack")
-                HorizontalShelf(items: featuredSeeds.map(IdentifiedSeed.init), itemWidth: 200) { item in
-                    StationSeedCard(seed: item.seed, pointSize: 200)
+                SectionHeader(title: "Sender nach Stimmung")
+                HorizontalShelf(items: Mood.all.prefix(8).map { IdentifiedSeed(seed: .mood($0)) }) { item in
+                    StationSeedCard(seed: item.seed)
                 }
             }
         }

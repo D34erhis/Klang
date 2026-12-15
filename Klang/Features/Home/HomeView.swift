@@ -165,7 +165,7 @@ struct HomeView: View {
 
                 if catalogEnabled {
                     feedSection(.newMusic) {
-                        ShelfSection(title: "Neue Musik", subtitle: "Frisch entdeckt und aufstrebend", state: model.newMusic, isEmpty: { $0.isEmpty }, seeAll: { tracks in router.open(.tracks(title: "Neue Musik", tracks: tracks)) }) { tracks in
+                        ShelfSection(title: "Neue Musik", state: model.newMusic, isEmpty: { $0.isEmpty }, seeAll: { tracks in router.open(.tracks(title: "Neue Musik", tracks: tracks)) }) { tracks in
                             HorizontalShelf(items: tracks) { track in
                                 TrackCard(track: track, queue: tracks)
                             }
@@ -201,7 +201,7 @@ struct HomeView: View {
 
                 if settings.isEnabled(.jamendo) || settings.isEnabled(.openverse) {
                     feedSection(.creativeCommons) {
-                        ShelfSection(title: "Creative-Commons-Highlights", subtitle: "Frei lizenzierte Musik", state: model.creativeCommons, isEmpty: { $0.isEmpty }, seeAll: { tracks in router.open(.tracks(title: "Creative Commons", tracks: tracks)) }) { tracks in
+                        ShelfSection(title: "Creative Commons", subtitle: "Frei lizenzierte Musik", state: model.creativeCommons, isEmpty: { $0.isEmpty }, seeAll: { tracks in router.open(.tracks(title: "Creative Commons", tracks: tracks)) }) { tracks in
                             HorizontalShelf(items: tracks) { track in
                                 TrackCard(track: track, queue: tracks)
                             }
@@ -420,7 +420,7 @@ struct HomeView: View {
         case .loaded(let pick?):
             if !pick.tracks.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    SectionHeader(title: "Mehr \(pick.genre.name)", subtitle: "Passend zu deinem Geschmack") {
+                    SectionHeader(title: "Mehr \(pick.genre.name)") {
                         router.open(.genre(pick.genre))
                     }
                     HorizontalShelf(items: pick.tracks) { track in

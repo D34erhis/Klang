@@ -151,7 +151,7 @@ struct BrowseView: View {
                     heroCarousel
                         .task { await model.loadHero() }
 
-                    ShelfSection(title: "Neue Songs", subtitle: "Gerade erschienen und im Kommen", state: model.newSongs, isEmpty: { $0.isEmpty }, seeAll: { tracks in
+                    ShelfSection(title: "Neue Songs", state: model.newSongs, isEmpty: { $0.isEmpty }, seeAll: { tracks in
                         router.open(.tracks(title: "Neue Songs", tracks: tracks))
                     }, placeholderHeight: 260) { tracks in
                         TrackGridShelf(tracks: tracks, title: "Neue Songs")
@@ -253,7 +253,7 @@ struct BrowseView: View {
     private var stationSeeds: some View {
         let seeds: [StationSeed] = [.trending] + Genre.all.prefix(9).map { StationSeed.genre($0) }
         return VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Sender nach Genre", subtitle: "Endlose Musik – tippen zum Starten")
+            SectionHeader(title: "Sender nach Genre")
             HorizontalShelf(items: seeds.map(IdentifiedSeed.init)) { item in
                 StationSeedCard(seed: item.seed)
             }

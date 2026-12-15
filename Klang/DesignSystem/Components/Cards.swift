@@ -434,13 +434,14 @@ struct OriginCard: View {
 
 // MARK: - Große Karten
 
-/// Großes Hervorhebungs-Element (Entdecken): unscharfes Cover als Hintergrund, Cover rechts.
-struct HeroCard: View {
+/// Großes Hervorhebungs-Element (Entdecken, Radio): unscharfes Cover als Hintergrund, Cover rechts.
+struct HeroCard<Artwork: View>: View {
     let caption: String
     let title: String
     let subtitle: String
-    let artworkURL: URL?
+    let backgroundURL: URL?
     let action: () -> Void
+    @ViewBuilder let artwork: () -> Artwork
 
     var body: some View {
         Button(action: action) {
@@ -460,19 +461,55 @@ struct HeroCard: View {
                 }
                 ZStack(alignment: .trailing) {
                     Color(uiColor: .systemGray5)
-                    PipelineImage(url: artworkURL, pointSize: 120)
+                    PipelineImage(url: backgroundURL, pointSize: 120)
                         .scaleEffect(1.4)
                         .blur(radius: 28)
                         .overlay(Color.black.opacity(0.18))
-                    ArtworkImage(url: artworkURL, pointSize: 220, cornerRadius: KlangMetrics.cardCorner, placeholderSeed: title)
+                    artwork()
                         .padding(18)
                         .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
                 }
                 .aspectRatio(1.55, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: KlangMetrics.largeCorner, style: .continuous))
             }
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.pressable)
+    }
+}
+
+extension HeroCard where Artwork == ArtworkImage {
+    /// Hervorhebung mit einem einzelnen Cover (Album, Playlist).
+    init(caption: String, title: String, subtitle: String, artworkURL: URL?, action: @escaping () -> Void) {
+        self.init(caption: caption, title: title, subtitle: subtitle, backgroundURL: artworkURL, action: action) {
+            ArtworkImage(url: artworkURL, pointSize: 220, cornerRadius: KlangMetrics.cardCorner, placeholderSeed: title)
+        }
+    }
+}
+
+/// Breite Sender-Karte oben im Radio-Tab (wie die großen Sender-Karten in Apple Music).
+struct StationHeroCard: View {
+    let seed: StationSeed
+    var caption = "Klang Sender"
+    @Environment(PlaybackController.self) private var player
+
+    var body: some View {
+        CoverPreviewReader(.station(seed)) { preview in
+            HeroCard(
+                caption: caption,
+                title: seed.title,
+                subtitle: preview?.featuring ?? seed.subtitle,
+                backgroundURL: preview?.artworks.first?.url(forPointSize: 120),
+                action: { Task { await player.playStation(seed) } }
+            ) {
+                ArtworkMosaic(artworks: preview?.artworks ?? [], pointSize: 220, placeholderSymbol: "dot.radiowaves.left.and.right")
+                    .overlay(alignment: .bottomLeading) {
+                        StationBadge()
+                            .padding(8)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: KlangMetrics.cardCorner, style: .continuous))
+            }
+        }
     }
 }
 

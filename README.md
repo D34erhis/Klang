@@ -8,7 +8,7 @@ Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eig
 
 | Bereich | Was Klang kann |
 |---|---|
-| **Jetzt hören** | Persönliche Empfehlungen aus dem eigenen Verlauf, „Zuletzt gespielt“, Mixe, Sender-Empfehlungen |
+| **Jetzt hören** | „Top-Tipps für dich“ mit Collagen aus echten Covern, „Zuletzt gespielt“, persönliche Empfehlungen aus dem eigenen Verlauf, Mixe, Sender-Empfehlungen |
 | **Entdecken** | Charts, Genres, Stimmungen, neue Musik, Playlists der Quellen |
 | **Radio** | Tausende Live-Sender (Radio Browser), Sender in deiner Nähe, Genres, Lieblingssender, Endlos-Sender zu einem Titel oder Künstler |
 | **Mediathek** | Eigene Playlists (bearbeiten, sortieren, Cover), Lieblingssongs, gespeicherte Alben, Künstler und Playlists, Verlauf, automatische Mixe, Import eigener Dateien, Offline-Downloads, **Mediathek-Übertragung** |

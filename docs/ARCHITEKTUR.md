@@ -32,6 +32,18 @@ Klang besteht aus zwei Teilen:
 - **Navigation:** `AppRouter` verwaltet pro Tab einen `NavigationStack`-Pfad (`Route`), die Sheets (`AppSheet`) und den Vollbild-Player. Ein erneutes Antippen eines Tabs springt zu seiner Startseite.
 - **Nebenläufigkeit:** UI-Zustand liegt auf dem Main Actor. Netzwerk, Parsing und Abgleich laufen in Actors (`MusicCatalog`, `LibraryTransferEngine`) oder in `Task.detached`, etwa beim Einlesen großer Exportdateien. Die Parallelität ist begrenzt: höchstens drei Suchen gleichzeitig.
 
+## Design: Cover statt Platzhalter
+
+Die Oberfläche folgt dem Aufbau von Apple Music. Bilder kommen immer aus echten Covern, nicht aus generierten Farbverläufen.
+
+- **Cover-Vorschauen** (`CoverPreviewStore`): Mixe, Endlos-Sender, Genres und Stimmungen haben kein eigenes Bild. Klang nimmt dafür die ersten vier unterschiedlichen Cover der enthaltenen Titel (Collage 2 × 2, wie bei Playlists ohne eigenes Bild) und die ersten Namen für die Beschreibung „Mit A, B und C“.
+  - Genres, Stimmungen und Hits sind für alle gleich. Ihre Vorschau wird auf dem Gerät gespeichert und nach einem Tag im Hintergrund erneuert.
+  - Mixe hängen von der eigenen Mediathek ab. Ihre Vorschau entsteht nach Änderungen neu.
+  - Parallele Anfragen für dieselbe Sammlung werden zusammengefasst. Nach einem Fehler wartet Klang eine Minute, bevor es erneut lädt.
+- **Anfragen:** Die Vorschauen nutzen dieselben Anfragen wie die Feeds („Angesagte Songs“, „Mehr <Genre>“) und kommen deshalb meist aus dem Cache. Stimmungskacheln laden mit einer einzelnen, kleinen Suche.
+- **Farben aus dem Cover** (`ArtworkColorCache`): Die Top-Tipps bekommen einen Kartenfuß in der Farbe ihres Covers. Die Analyse läuft auf einer 120-Pixel-Fassung des Bildes.
+- **Platzhalter:** Solange ein Cover lädt, ist die Fläche grau mit Notensymbol. Künstler:innen ohne Foto zeigen ihre Initialen. Radiosender zeigen ihr Logo vor einer unscharfen Fassung desselben Logos.
+
 ## Wiedergabe
 
 `PlaybackController` steuert zwei `AVQueuePlayer` („Decks“) im Wechsel:
