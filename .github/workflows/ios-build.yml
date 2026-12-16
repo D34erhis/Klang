@@ -1,8 +1,10 @@
 name: iOS-Build
 
-# Baut Klang auf einem macOS-Runner, startet die App in einem iPhone-15-Simulator
-# (Screenshots hell/dunkel als Artefakt) und erzeugt eine unsignierte IPA,
+# Testet KlangCore auf Linux und erzeugt auf einem macOS-Runner eine unsignierte IPA,
 # die z. B. mit Sideloadly oder AltStore mit einer eigenen Apple-ID signiert werden kann.
+# Den Start im iPhone-15-Simulator (Screenshots hell/dunkel als Artefakt) gibt es beim
+# Start von Hand mit „simulator“: Er braucht rund 30 macOS-Minuten, die IPA allein etwa 6.
+# Bei privaten Repos ist das Gratis-Kontingent sonst nach wenigen Läufen aufgebraucht.
 
 on:
   push:
@@ -13,6 +15,10 @@ on:
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
     inputs:
+      simulator:
+        description: 'Auch im iPhone-15-Simulator starten und Screenshots aufnehmen (ca. 30 Minuten länger)'
+        type: boolean
+        default: false
       runner:
         description: 'macOS-Runner (bei Engpässen auf den anderen wechseln)'
         type: choice
@@ -44,6 +50,8 @@ jobs:
 
   simulator:
     name: App bauen und im iPhone-15-Simulator starten
+    # Nur beim Start von Hand mit „simulator“ (teuer, siehe oben).
+    if: ${{ inputs.simulator == true }}
     # Standard: Intel-Mac. Bei Engpässen lässt sich der Lauf von Hand
     # (workflow_dispatch) auf Apple Silicon (macos-latest) starten.
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
@@ -190,11 +198,16 @@ jobs:
             screenshots/
             build/xcodebuild.log
           if-no-files-found: ignore
+          # Gratis-Speicher für Artefakte ist begrenzt (GitHub Free: 500 MB).
+          retention-days: 14
 
   ipa:
     name: Unsignierte IPA erzeugen
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
-    needs: simulator
+    # Erst wenn die Tests bestanden sind und die App im Simulator nicht abgestürzt ist
+    # (ein übersprungener Simulator-Lauf zählt nicht als Fehler).
+    needs: [core-tests, simulator]
+    if: ${{ !cancelled() && needs.core-tests.result == 'success' && needs.simulator.result != 'failure' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -236,3 +249,13 @@ jobs:
         with:
           name: Music-unsigniert-ipa
           path: build/Music-unsigniert.ipa
+
+      # Ohne Simulator-Lauf ist das das einzige vollständige Build-Log.
+      - name: Build-Log hochladen (bei Fehlern)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipa-build-log
+          path: build/archive.log
+          if-no-files-found: ignore
+          retention-days: 14

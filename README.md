@@ -4,7 +4,7 @@ Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eig
 
 Auf dem iPhone heißt die App **Music**. Ihr Icon ist eine weiße Note auf einem Verlauf von Türkis zu Blau, mit eigenen Fassungen für den dunklen und den getönten Home-Bildschirm. Projekt, Code und Bundle-ID (`de.klang.app`) heißen weiter Klang, damit Updates die vorhandene Installation samt Mediathek ersetzen.
 
-> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Das prüft der GitHub-Workflow bei jeder Änderung, samt Screenshots aller Tabs. Der Kern (`KlangCore`) hat 167 Tests, davon 15 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth, Übergänge und die Wiedergabe über Apple Music, siehe [docs/STATUS.md](docs/STATUS.md).
+> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Den Build prüft der GitHub-Workflow bei jeder Änderung, den Simulator-Start samt Screenshots aller Tabs auf Wunsch. Der Kern (`KlangCore`) hat 167 Tests, davon 15 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth, Übergänge und die Wiedergabe über Apple Music, siehe [docs/STATUS.md](docs/STATUS.md).
 
 ## Funktionen
 
@@ -104,10 +104,13 @@ Playlists werden als eigene Playlists angelegt, Lieblingssongs als Favoriten mar
 1. Das Projekt in ein eigenes GitHub-Repository hochladen.
 2. Der Workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) startet bei jedem Push:
    - Er führt die Tests auf Linux aus.
-   - Er baut die App auf einem macOS-Runner und startet sie in einem **iPhone-15-Simulator**. Als Artefakt `simulator-screenshots` liegen Screenshots der Einführung, aller Tabs, einer Genre-Seite, eines Apple-Music-Albums, des Players und des Home-Bildschirms mit dem Icon bei, hell und dunkel.
-   - Er erzeugt eine **unsignierte IPA** (`Music-unsigniert-ipa`).
+   - Er erzeugt auf einem macOS-Runner eine **unsignierte IPA** (`Music-unsigniert-ipa`), etwa 6 Minuten.
 
-   Reine Text-Änderungen (`*.md`, `docs/`) lösen keinen Build aus. Sind die macOS-Runner von GitHub ausgelastet, lässt sich der Lauf unter *Actions › iOS-Build › Run workflow* von Hand starten und dabei der andere Runner wählen (Intel oder Apple Silicon). Bei privaten Repos verbrauchen macOS-Minuten das kostenlose Kontingent deutlich schneller als Linux.
+   Von Hand startest du ihn unter *Actions › iOS-Build › Run workflow*. Dort wählst du den Runner (Intel oder Apple Silicon, falls einer ausgelastet ist). Mit dem Haken **simulator** baut er die App zusätzlich für den **iPhone-15-Simulator** und startet sie dort, rund 30 Minuten länger. Als Artefakt `simulator-screenshots` liegen dann Screenshots der Einführung, aller Tabs, einer Genre-Seite, eines Apple-Music-Albums, des Players und des Home-Bildschirms mit dem Icon bei, hell und dunkel.
+
+   Reine Text-Änderungen (`*.md`, `docs/`) lösen keinen Build aus.
+
+   **Kosten:** In öffentlichen Repos sind die Standard-Runner von GitHub kostenlos, auch macOS. Für private Repos enthält GitHub Free Rechenzeit im Wert von 12 US-Dollar im Monat. Eine macOS-Minute kostet 0,062 US-Dollar, das reicht für etwa 190 macOS-Minuten. Ist das Kontingent aufgebraucht und keine Zahlungsmethode hinterlegt, startet GitHub keine Jobs mehr, bis es zu Beginn des nächsten Abrechnungszeitraums zurückgesetzt wird. Im Lauf steht dann: „The job was not started because recent account payments have failed or your spending limit needs to be increased.“
 3. Die IPA mit [Sideloadly](https://sideloadly.io) oder AltStore und der eigenen Apple-ID auf das iPhone übertragen. Sideloadly kann die Bundle-ID automatisch anpassen.
 4. Mit einer kostenlosen Apple-ID läuft die Signatur nach **7 Tagen** ab. Danach die App erneut übertragen; die Daten bleiben dabei erhalten. Mit einem bezahlten Entwicklerkonto gilt sie ein Jahr.
 5. Auf dem iPhone unter *Einstellungen › Datenschutz & Sicherheit* den **Entwicklermodus** aktivieren und dem Entwicklerprofil unter *Allgemein › VPN & Geräteverwaltung* vertrauen.
