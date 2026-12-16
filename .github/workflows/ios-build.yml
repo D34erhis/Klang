@@ -120,9 +120,13 @@ jobs:
             xcrun simctl spawn "$UDID" launchctl list | grep -q "de.klang.app" || { echo "Klang ist abgestürzt ($1)."; exit 1; }
           }
 
-          # Erster Start: Einführung
+          # Erster Start: Einführung. Nach der Installation bereitet der Home-Bildschirm noch das
+          # Icon auf; auf langsamen Runnern bleibt der erste Start sonst im Hintergrund.
           xcrun simctl ui "$UDID" appearance light
+          sleep 10
           xcrun simctl launch "$UDID" de.klang.app
+          sleep 6
+          xcrun simctl launch "$UDID" de.klang.app || true
           sleep 12
           xcrun simctl io "$UDID" screenshot screenshots/1-start-hell.png
           check_running "Einführung"
