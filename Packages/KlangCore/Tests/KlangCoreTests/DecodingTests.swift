@@ -27,11 +27,27 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(track.artistID, "audius:EOpmr")
         XCTAssertEqual(track.duration, 252)
         XCTAssertEqual(track.artwork?.large?.absoluteString, "https://x/1000.jpg")
+        XCTAssertEqual(track.artwork?.mirrors?.map(\.absoluteString), ["https://m"])
+        XCTAssertEqual(ArtworkMirrors.shared.alternatives(for: try XCTUnwrap(track.artwork?.large)).map(\.absoluteString), ["https://m/1000.jpg"])
         XCTAssertEqual(track.streamURL?.absoluteString, "https://api.audius.co/v1/tracks/bpP18AM/stream?app_name=Klang")
         XCTAssertEqual(track.permalink?.absoluteString, "https://audius.co/mishelrisk/baila-rixx-1")
         XCTAssertEqual(track.extraInfo["BPM"], "130")
         XCTAssertTrue(track.isDownloadable)
         XCTAssertEqual(track.year, 2026)
+    }
+
+    func testAudiusArtistImagesRegisterMirrors() throws {
+        let json = """
+        {"id":"u1","name":"Nova","handle":"nova",
+         "cover_photo":{"640x":"https://cover.example/content/k1/640x.jpg","2000x":"https://cover.example/content/k1/2000x.jpg","mirrors":["https://spiegel.example"]},
+         "profile_picture":{"150x150":"https://cover.example/content/p1/150x150.jpg","mirrors":["https://spiegel.example"]}}
+        """
+        let dto = try AudiusClient.makeDecoder().decode(AudiusUserDTO.self, from: Data(json.utf8))
+        let artist = try XCTUnwrap(AudiusClient.mapArtist(dto))
+        let cover = try XCTUnwrap(artist.coverImage)
+        XCTAssertEqual(cover.absoluteString, "https://cover.example/content/k1/2000x.jpg")
+        XCTAssertEqual(ArtworkMirrors.shared.alternatives(for: cover).map(\.absoluteString), ["https://spiegel.example/content/k1/2000x.jpg"])
+        XCTAssertEqual(artist.artwork?.mirrors?.map(\.absoluteString), ["https://spiegel.example"])
     }
 
     func testAudiusPlaylistAndAlbumMapping() throws {

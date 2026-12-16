@@ -22,7 +22,7 @@ struct SmartMixView: View {
                 let tracks = state.value ?? []
                 DetailHeader(
                     title: mix.title,
-                    subtitle: "Klang Mix",
+                    subtitle: "Music",
                     meta: updatedAt.map { "Aktualisiert: \(KlangFormat.longDate($0))" },
                     isPlayDisabled: tracks.isEmpty,
                     play: { player.play(tracks, shuffle: false, origin: origin, title: mix.title) },

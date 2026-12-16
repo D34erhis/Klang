@@ -98,7 +98,7 @@ struct TrackInfoSheet: View {
                     Text("Audioqualität")
                 } footer: {
                     if track.resolvedLosslessURL != nil {
-                        Text("Klang spielt die verlustfreie Fassung, wenn „Lossless-Audio“ in den Einstellungen aktiv ist und die Verbindung schnell genug ist.")
+                        Text("Music spielt die verlustfreie Fassung, wenn „Lossless-Audio“ in den Einstellungen aktiv ist und die Verbindung schnell genug ist.")
                     }
                 }
 

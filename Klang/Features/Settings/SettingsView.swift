@@ -137,7 +137,7 @@ struct SettingsView: View {
                     NavigationLink {
                         PrivacyInfoView()
                     } label: {
-                        Label("Datenschutz bei Klang", systemImage: "hand.raised")
+                        Label("Datenschutz bei Music", systemImage: "hand.raised")
                     }
                 } header: {
                     Text("Datenschutz")
@@ -145,8 +145,20 @@ struct SettingsView: View {
                     Text("Verlauf, Mediathek und Einstellungen werden ausschließlich auf diesem iPhone gespeichert. Ohne Verlauf gibt es keine persönlichen Empfehlungen.")
                 }
 
-                Section("Über Klang") {
-                    LabeledContent("Version", value: appVersion)
+                Section("Über Music") {
+                    HStack(spacing: 14) {
+                        KlangLogo()
+                            .frame(width: 52, height: 52)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Music")
+                                .font(.headline)
+                            Text("Version \(appVersion)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
                     NavigationLink {
                         SourcesInfoView()
                     } label: {
@@ -241,7 +253,7 @@ struct SettingsView: View {
         case .crossfade:
             return "Jeder Titel blendet gleichmäßig in den nächsten über; Stille am Ende und am Anfang wird entfernt. Aufeinanderfolgende Titel eines Albums bleiben lückenlos."
         case .automix:
-            return "AutoMix hört sich Ende und Anfang der Titel an: Der nächste Titel startet im Ausklang, Stille wird entfernt, die Lautstärke angeglichen und bei passendem Tempo liegen die Beats übereinander. Alben bleiben lückenlos, über AirPlay wird nicht überblendet. Für Streams lädt Klang dazu kurze Ausschnitte (rund 1 MB pro Titel, im Datensparmodus keine)."
+            return "AutoMix hört sich Ende und Anfang der Titel an: Der nächste Titel startet im Ausklang, Stille wird entfernt, die Lautstärke angeglichen und bei passendem Tempo liegen die Beats übereinander. Alben bleiben lückenlos, über AirPlay wird nicht überblendet. Für Streams lädt Music dazu kurze Ausschnitte (rund 1 MB pro Titel, im Datensparmodus keine)."
         }
     }
 
@@ -277,7 +289,7 @@ struct SettingsView: View {
         } header: {
             Text("Audioqualität")
         } footer: {
-            Text("Lossless spielt FLAC-Dateien in CD-Qualität (16 Bit/44,1 kHz), wenn die Quelle sie anbietet – bei Jamendo und vielen Aufnahmen im Internet Archive. Ein Titel von vier Minuten braucht dafür etwa 25–35 MB statt 4–8 MB. Bei zu langsamer Verbindung wechselt Klang automatisch auf Standardqualität. Über Bluetooth wird immer verlustbehaftet übertragen.")
+            Text("Lossless spielt FLAC-Dateien in CD-Qualität (16 Bit/44,1 kHz), wenn die Quelle sie anbietet – bei Jamendo und vielen Aufnahmen im Internet Archive. Ein Titel von vier Minuten braucht dafür etwa 25–35 MB statt 4–8 MB. Bei zu langsamer Verbindung wechselt Music automatisch auf Standardqualität. Über Bluetooth wird immer verlustbehaftet übertragen.")
         }
         .onChange(of: settings.losslessStreaming) { _, _ in player.resetLosslessState() }
         .onChange(of: settings.losslessOnCellular) { _, _ in player.resetLosslessState() }
@@ -314,7 +326,7 @@ struct SettingsView: View {
         } header: {
             Text("Ausgabe & Bluetooth")
         } footer: {
-            Text("Bluetooth-Geräte koppelst du einmalig in den iOS-Einstellungen unter „Bluetooth“. Wird ein Kopfhörer getrennt, pausiert Klang; auf Wunsch geht es weiter, wenn er innerhalb von 10 Minuten wieder verbunden wird.")
+            Text("Bluetooth-Geräte koppelst du einmalig in den iOS-Einstellungen unter „Bluetooth“. Wird ein Kopfhörer getrennt, pausiert Music; auf Wunsch geht es weiter, wenn er innerhalb von 10 Minuten wieder verbunden wird.")
         }
         .onAppear { route.refresh() }
     }
@@ -375,7 +387,7 @@ struct SettingsView: View {
         } header: {
             Text("Musikquellen")
         } footer: {
-            Text("Klang nutzt ausschließlich legale, frei zugängliche Quellen. Deaktivierte Quellen erscheinen weder in der Suche noch in Empfehlungen.")
+            Text("Music nutzt ausschließlich legale, frei zugängliche Quellen. Deaktivierte Quellen erscheinen weder in der Suche noch in Empfehlungen.")
         }
     }
 
@@ -449,7 +461,7 @@ struct JamendoSetupView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Jamendo", systemImage: "music.note.house")
                         .font(.headline)
-                    Text("Jamendo bietet über 600.000 Titel unabhängiger Künstler:innen unter Creative-Commons-Lizenzen. Ohne Zugang findet Klang Jamendo-Musik über Openverse; mit einer eigenen, kostenlosen Client-ID stehen Alben, Künstlerseiten, Playlists und Songtexte zur Verfügung.")
+                    Text("Jamendo bietet über 600.000 Titel unabhängiger Künstler:innen unter Creative-Commons-Lizenzen. Ohne Zugang findet Music Jamendo-Musik über Openverse; mit einer eigenen, kostenlosen Client-ID stehen Alben, Künstlerseiten, Playlists und Songtexte zur Verfügung.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -502,7 +514,7 @@ struct JamendoSetupView: View {
             Section("So erhältst du eine Client-ID") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("1. Kostenloses Konto im Jamendo-Developer-Portal anlegen.")
-                    Text("2. Eine neue Anwendung registrieren (z. B. „Klang privat“).")
+                    Text("2. Eine neue Anwendung registrieren (z. B. „Music privat“).")
                     Text("3. Die angezeigte Client-ID hier einfügen.")
                 }
                 .font(.subheadline)
@@ -541,7 +553,7 @@ struct SourcesInfoView: View {
     var body: some View {
         List {
             Section {
-                Text("Klang spielt ausschließlich Musik, die von den Rechteinhaber:innen frei zum Streamen angeboten wird. Es werden keine kostenpflichtigen Dienste umgangen und keine geschützten Inhalte geladen. Downloads sind nur möglich, wenn die Lizenz es erlaubt.")
+                Text("Music spielt ausschließlich Musik, die von den Rechteinhaber:innen frei zum Streamen angeboten wird. Es werden keine kostenpflichtigen Dienste umgangen und keine geschützten Inhalte geladen. Downloads sind nur möglich, wenn die Lizenz es erlaubt.")
                     .font(.subheadline)
             }
             ForEach(MusicSource.allCases) { source in
@@ -577,7 +589,7 @@ struct PrivacyInfoView: View {
     var body: some View {
         List {
             Section {
-                privacyRow("Kein Konto, kein Tracking", "Klang benötigt keine Anmeldung, enthält keine Werbung und keine Analyse- oder Tracking-Dienste.", symbol: "person.crop.circle.badge.xmark")
+                privacyRow("Kein Konto, kein Tracking", "Music benötigt keine Anmeldung, enthält keine Werbung und keine Analyse- oder Tracking-Dienste.", symbol: "person.crop.circle.badge.xmark")
                 privacyRow("Alles bleibt auf dem Gerät", "Mediathek, Playlists, Verlauf, Suchverlauf und Einstellungen liegen nur in der App auf diesem iPhone.", symbol: "iphone")
                 privacyRow("Direkte Anfragen", "Suchen und Wiedergabe gehen direkt an die jeweilige Musikquelle (Audius, Jamendo, Internet Archive, Openverse, Radio Browser bzw. den Radiosender). Dabei sind deine IP-Adresse und der Suchbegriff für die Quelle sichtbar.", symbol: "arrow.left.arrow.right")
                 privacyRow("Sichere Schlüssel", "Optionale Zugangsdaten (Jamendo- und Spotify-Client-ID) werden ausschließlich in der iOS-Keychain gespeichert. Das Spotify-Zugriffstoken bleibt nur im Arbeitsspeicher.", symbol: "key")

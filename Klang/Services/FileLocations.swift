@@ -20,10 +20,37 @@ enum FileLocations {
         ensure(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0])
     }
 
-    /// Importierte Musik – sichtbar in der Dateien-App unter „Auf meinem iPhone › Klang“.
+    /// Importierte Musik – sichtbar in der Dateien-App unter „Auf meinem iPhone › Music › Musik“.
     static var importedMusic: URL {
-        ensure(documents.appendingPathComponent("Klang Musik", isDirectory: true))
+        _ = legacyImportFolderMigration
+        return ensure(documents.appendingPathComponent(importFolderName, isDirectory: true))
     }
+
+    static let importFolderName = "Musik"
+
+    /// Frühere Versionen legten den Ordner „Klang Musik“ an. Sein Inhalt zieht einmalig um;
+    /// in der Datenbank stehen nur Dateinamen, daher bleiben alle Titel abspielbar.
+    private static let legacyImportFolderMigration: Void = {
+        let fileManager = FileManager.default
+        let legacy = FileLocations.documents.appendingPathComponent("Klang Musik", isDirectory: true)
+        let current = FileLocations.documents.appendingPathComponent(FileLocations.importFolderName, isDirectory: true)
+        guard fileManager.fileExists(atPath: legacy.path) else { return }
+        if !fileManager.fileExists(atPath: current.path), (try? fileManager.moveItem(at: legacy, to: current)) != nil {
+            return
+        }
+        FileLocations.ensure(current)
+        // Zielordner gab es schon: Dateien einzeln übernehmen, ohne vorhandene zu überschreiben.
+        let items = (try? fileManager.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil)) ?? []
+        for item in items {
+            let target = current.appendingPathComponent(item.lastPathComponent)
+            if !fileManager.fileExists(atPath: target.path) {
+                try? fileManager.moveItem(at: item, to: target)
+            }
+        }
+        if (try? fileManager.contentsOfDirectory(atPath: legacy.path))?.isEmpty == true {
+            try? fileManager.removeItem(at: legacy)
+        }
+    }()
 
     /// Offline geladene Titel (nicht im iCloud-Backup).
     static var downloads: URL {

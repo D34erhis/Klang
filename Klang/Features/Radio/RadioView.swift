@@ -212,7 +212,7 @@ struct RadioView: View {
 
     private func heroCaption(for seed: StationSeed) -> String {
         switch seed {
-        case .trending: return "Klang Sender"
+        case .trending: return "Music Radio"
         case .genre(let genre): return genre == favoriteGenre ? "Dein Lieblingsgenre" : "Genre-Sender"
         case .artist: return "Sender für dich"
         case .mood: return "Stimmung"

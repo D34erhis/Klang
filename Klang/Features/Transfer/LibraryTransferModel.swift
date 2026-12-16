@@ -466,7 +466,7 @@ final class LibraryTransferModel {
     /// Text zum Teilen: Zusammenfassung und alle nicht gefundenen Titel.
     static func shareText(for report: TransferReport) -> String {
         var lines = [
-            "Klang – Übertragung von \(report.service.displayName) (\(report.date.formatted(date: .abbreviated, time: .shortened)))",
+            "Music – Übertragung von \(report.service.displayName) (\(report.date.formatted(date: .abbreviated, time: .shortened)))",
             "\(report.matchedCount) von \(report.totalCount) Titeln in freien Quellen gefunden."
         ]
         let missing = report.results.filter { !$0.unmatchedEntries.isEmpty }

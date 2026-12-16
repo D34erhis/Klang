@@ -316,7 +316,7 @@ struct LibraryRecordsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Eigene Musikdateien", systemImage: "folder")
                 .font(.headline)
-            Text("Importiere MP3-, AAC-, ALAC-, WAV- oder FLAC-Dateien mit „+“ oder lege sie in der Dateien-App unter „Auf meinem iPhone › Klang › Klang Musik“ ab. Passende .lrc-Dateien werden als Songtexte übernommen.")
+            Text("Importiere MP3-, AAC-, ALAC-, WAV- oder FLAC-Dateien mit „+“ oder lege sie in der Dateien-App unter „Auf meinem iPhone › Music › Musik“ ab. Passende .lrc-Dateien werden als Songtexte übernommen.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             HStack(spacing: 10) {

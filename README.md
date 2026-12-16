@@ -2,7 +2,9 @@
 
 Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eigenem Design und ausschließlich legalen, frei verfügbaren Musikquellen. Klang hat kein Abo, keine Paywall, keine In-App-Käufe und keine Werbung.
 
-> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Das prüft der GitHub-Workflow bei jeder Änderung, samt Screenshots aller Tabs. Der Kern (`KlangCore`) hat 143 Tests, davon 13 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth und Übergänge, siehe [docs/STATUS.md](docs/STATUS.md).
+Auf dem iPhone heißt die App **Music**. Ihr Icon ist eine weiße Note auf einem Verlauf von Türkis zu Blau, mit eigenen Fassungen für den dunklen und den getönten Home-Bildschirm. Projekt, Code und Bundle-ID (`de.klang.app`) heißen weiter Klang, damit Updates die vorhandene Installation samt Mediathek ersetzen.
+
+> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Das prüft der GitHub-Workflow bei jeder Änderung, samt Screenshots aller Tabs. Der Kern (`KlangCore`) hat 147 Tests, davon 13 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth und Übergänge, siehe [docs/STATUS.md](docs/STATUS.md).
 
 ## Funktionen
 
@@ -91,8 +93,8 @@ Playlists werden als eigene Playlists angelegt, Lieblingssongs als Favoriten mar
 1. Das Projekt in ein eigenes GitHub-Repository hochladen.
 2. Der Workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) startet bei jedem Push:
    - Er führt die Tests auf Linux aus.
-   - Er baut die App auf einem macOS-Runner und startet sie in einem **iPhone-15-Simulator**. Als Artefakt `simulator-screenshots` liegen Screenshots der Einführung und aller Tabs bei, hell und dunkel.
-   - Er erzeugt eine **unsignierte IPA** (`Klang-unsigniert-ipa`).
+   - Er baut die App auf einem macOS-Runner und startet sie in einem **iPhone-15-Simulator**. Als Artefakt `simulator-screenshots` liegen Screenshots der Einführung, aller Tabs, einer Genre-Seite, des Players und des Home-Bildschirms mit dem Icon bei, hell und dunkel.
+   - Er erzeugt eine **unsignierte IPA** (`Music-unsigniert-ipa`).
 
    Reine Text-Änderungen (`*.md`, `docs/`) lösen keinen Build aus. Sind die macOS-Runner von GitHub ausgelastet, lässt sich der Lauf unter *Actions › iOS-Build › Run workflow* von Hand starten und dabei der andere Runner wählen (Intel oder Apple Silicon). Bei privaten Repos verbrauchen macOS-Minuten das kostenlose Kontingent deutlich schneller als Linux.
 3. Die IPA mit [Sideloadly](https://sideloadly.io) oder AltStore und der eigenen Apple-ID auf das iPhone übertragen. Sideloadly kann die Bundle-ID automatisch anpassen.
@@ -145,4 +147,4 @@ Ausführlich: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).
 
 ## Rechtliches
 
-Klang ist ein eigenständiges Projekt und nicht mit Apple, Spotify, Google/YouTube oder SoundCloud verbunden. Markennamen werden nur genannt, um Importwege zu beschreiben. Die Musik gehört den jeweiligen Künstler:innen. Lizenz und Quelle jedes Titels stehen in den Titelinfos.
+Klang ist ein eigenständiges Projekt und nicht mit Apple, Spotify, Google/YouTube oder SoundCloud verbunden. Name und Icon („Music“, Note auf Türkis-Blau) sind für die private Nutzung gedacht. Für eine Veröffentlichung im App Store bräuchte die App einen eigenen Namen und ein eigenes Motiv, weil beides an Apples Musik-App angelehnt ist. Markennamen werden nur genannt, um Importwege zu beschreiben. Die Musik gehört den jeweiligen Künstler:innen. Lizenz und Quelle jedes Titels stehen in den Titelinfos.

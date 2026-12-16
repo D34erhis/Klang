@@ -136,18 +136,20 @@ jobs:
             check_running "Tab $TAB"
           done
 
-          # Dunkel
+          # Dunkel (nach dem Umschalten kurz warten, sonst bleibt der erste Screenshot schwarz)
           xcrun simctl ui "$UDID" appearance dark
+          sleep 3
           for TAB in home radio; do
             xcrun simctl terminate "$UDID" de.klang.app || true
             xcrun simctl launch "$UDID" de.klang.app -settings.didShowWelcome YES -klang.startTab "$TAB"
-            sleep 12
+            sleep 16
             xcrun simctl io "$UDID" screenshot "screenshots/3-tab-$TAB-dunkel.png"
             check_running "Tab $TAB (dunkel)"
           done
 
           # Genre-Seite und Vollbild-Player (Startargumente gibt es nur in Debug-Builds)
           xcrun simctl ui "$UDID" appearance light
+          sleep 3
           xcrun simctl terminate "$UDID" de.klang.app || true
           xcrun simctl launch "$UDID" de.klang.app -settings.didShowWelcome YES -klang.startTab browse -klang.openGenre electronic
           sleep 14
@@ -159,6 +161,14 @@ jobs:
           sleep 20
           xcrun simctl io "$UDID" screenshot screenshots/5-player.png
           check_running "Player"
+
+          # Home-Bildschirm mit App-Icon und Namen (hell und dunkel)
+          xcrun simctl terminate "$UDID" de.klang.app || true
+          sleep 4
+          xcrun simctl io "$UDID" screenshot screenshots/6-homescreen-hell.png
+          xcrun simctl ui "$UDID" appearance dark
+          sleep 4
+          xcrun simctl io "$UDID" screenshot screenshots/7-homescreen-dunkel.png
 
       - name: Screenshots hochladen
         if: always()
@@ -208,10 +218,10 @@ jobs:
         run: |
           mkdir -p build/Payload
           cp -R build/Klang.xcarchive/Products/Applications/Klang.app build/Payload/
-          cd build && zip -qry Klang-unsigniert.ipa Payload
+          cd build && zip -qry Music-unsigniert.ipa Payload
 
       - name: IPA hochladen
         uses: actions/upload-artifact@v4
         with:
-          name: Klang-unsigniert-ipa
-          path: build/Klang-unsigniert.ipa
+          name: Music-unsigniert-ipa
+          path: build/Music-unsigniert.ipa

@@ -49,7 +49,7 @@ struct LibraryView: View {
                     Button {
                         Task { await importer.scanForNewFiles() }
                     } label: {
-                        Label("Ordner „Klang Musik“ prüfen", systemImage: "arrow.clockwise")
+                        Label("Ordner „Musik“ prüfen", systemImage: "arrow.clockwise")
                     }
                     Section {
                         Button {

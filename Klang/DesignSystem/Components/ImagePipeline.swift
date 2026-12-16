@@ -89,20 +89,46 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     private static func load(url: URL, pixelSize: Int, session: URLSession) async -> UIImage? {
-        let data: Data
         if let fileURL = FileLocations.resolveLocalArtwork(url) ?? (url.isFileURL ? url : nil) {
-            guard let fileData = try? Data(contentsOf: fileURL) else { return nil }
-            data = fileData
-        } else {
-            var request = URLRequest(url: url.upgradedToHTTPS)
-            request.setValue(HTTPClient.defaultUserAgent, forHTTPHeaderField: "User-Agent")
-            guard let result = try? await session.data(for: request) else { return nil }
-            if let http = result.1 as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                return nil
-            }
-            data = result.0
+            guard let data = try? Data(contentsOf: fileURL) else { return nil }
+            return downsample(data: data, maxPixelSize: pixelSize)
         }
-        return downsample(data: data, maxPixelSize: pixelSize)
+
+        // Audius verteilt Cover auf viele Server. Antwortet einer nicht oder liefert kein Bild,
+        // kommt dieselbe Datei von einem Ersatz-Server; bekannte Störungen werden zuletzt versucht.
+        let mirrors = ArtworkMirrors.shared
+        let primary = url.upgradedToHTTPS
+        let alternatives = mirrors.alternatives(for: primary)
+        let hasAlternatives = !alternatives.isEmpty
+        let candidates = hasAlternatives && mirrors.isFailing(primary)
+            ? alternatives + [primary]
+            : [primary] + alternatives
+
+        for candidate in candidates.prefix(4) {
+            var request = URLRequest(url: candidate)
+            request.setValue(HTTPClient.defaultUserAgent, forHTTPHeaderField: "User-Agent")
+            if hasAlternatives {
+                // Lieber schnell zum nächsten Server wechseln als lange auf einen hängenden zu warten.
+                request.timeoutInterval = 8
+            }
+            do {
+                let (data, response) = try await session.data(for: request)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    if hasAlternatives { mirrors.markFailed(candidate) }
+                    continue
+                }
+                guard let image = downsample(data: data, maxPixelSize: pixelSize) else {
+                    if hasAlternatives { mirrors.markFailed(candidate) }
+                    continue
+                }
+                if hasAlternatives { mirrors.markSucceeded(candidate) }
+                return image
+            } catch {
+                if (error as? URLError)?.code == .cancelled || Task.isCancelled { return nil }
+                if hasAlternatives { mirrors.markFailed(candidate) }
+            }
+        }
+        return nil
     }
 
     static func downsample(data: Data, maxPixelSize: Int) -> UIImage? {

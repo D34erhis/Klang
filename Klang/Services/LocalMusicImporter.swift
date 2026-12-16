@@ -6,7 +6,7 @@ import KlangCore
 
 /// Importiert eigene Audiodateien (Dateien-App, AirDrop, „Öffnen in …“, Finder-Dateifreigabe).
 ///
-/// Dateien werden in den Ordner „Klang Musik“ kopiert, Metadaten (Titel, Interpret, Album,
+/// Dateien werden in den Ordner „Musik“ kopiert, Metadaten (Titel, Interpret, Album,
 /// Cover, eingebettete Songtexte) werden ausgelesen. Liegt neben einer Datei eine gleichnamige
 /// `.lrc`-Datei, wird sie als synchronisierter Songtext übernommen.
 @MainActor
@@ -77,7 +77,7 @@ final class LocalMusicImporter {
         finish(imported: imported, failed: failed)
     }
 
-    /// Sucht im Ordner „Klang Musik“ (und im Dokumente-Ordner) nach neuen Dateien,
+    /// Sucht im Ordner „Musik“ (und im Dokumente-Ordner) nach neuen Dateien,
     /// z. B. nach dem Kopieren über die Dateien-App oder den Finder.
     func scanForNewFiles() async {
         guard !isImporting else { return }
@@ -117,7 +117,7 @@ final class LocalMusicImporter {
         finish(imported: imported, failed: failed)
     }
 
-    /// „Öffnen in Klang“ aus anderen Apps.
+    /// „Öffnen in Music“ aus anderen Apps.
     func handleOpenURL(_ url: URL) async {
         guard url.isFileURL else { return }
         await importFiles([url])

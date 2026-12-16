@@ -1,6 +1,6 @@
 # Arbeitsstand
 
-*Stand: 15.12.2026*
+*Stand: 16.12.2026*
 
 | Bereich | Status |
 |---|---|
@@ -18,11 +18,13 @@
 | App: Überblenden & AutoMix (zwei Decks, Profil-Cache, Einstellungen, Schalter, Anzeige) | ✅ kompiliert, am Gerät offen |
 | Build mit Xcode, Start im iPhone-15-Simulator | ✅ Xcode 26.3 (iOS-26.2-SDK): 0 Fehler, App startet ohne Absturz |
 | GitHub-Actions-Workflow (Tests, Simulator-Start mit Screenshots, unsignierte IPA) | ✅ läuft im Repo `D34erhis/Klang` |
+| Name „Music“ und Icon (Note auf Türkis-Blau; hell, dunkel, getönt) | ✅ eingebaut, Bundle-ID unverändert |
+| Cover-Ersatz-Server (Audius „mirrors“) | ✅ fertig, getestet |
 
 ## Tests
 
 ```
-KlangCore: 143 Tests, 0 Fehler (13 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
+KlangCore: 147 Tests, 0 Fehler (13 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
 Live-Tests (KLANG_LIVE_TESTS=1): 13 Tests, 0 Fehler
 ```
 

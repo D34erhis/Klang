@@ -139,7 +139,7 @@ struct QueuePanel: View {
                     .listRowBackground(Color.clear)
                 } else if upcoming.isEmpty && player.queue.userQueue.isEmpty {
                     Text(settings.autoplay
-                         ? "Am Ende spielt Klang automatisch ähnliche Musik weiter."
+                         ? "Am Ende spielt Music automatisch ähnliche Musik weiter."
                          : "Die Warteschlange ist leer. Mit „Als Nächstes spielen“ fügst du Titel hinzu.")
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.55))

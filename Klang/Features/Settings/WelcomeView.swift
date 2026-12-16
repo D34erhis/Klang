@@ -17,7 +17,7 @@ struct WelcomeView: View {
 
     private let features: [Feature] = [
         Feature(symbol: "music.note.house.fill", title: "Freie Musik ohne Abo", text: "Hunderttausende Titel von Audius, Jamendo, dem Internet Archive und Openverse – kostenlos und legal."),
-        Feature(symbol: "dot.radiowaves.left.and.right", title: "Tausende Radiosender", text: "Live-Radio aus aller Welt und endlose Klang Sender nach Genre und Stimmung."),
+        Feature(symbol: "dot.radiowaves.left.and.right", title: "Tausende Radiosender", text: "Live-Radio aus aller Welt und endlose Sender nach Genre und Stimmung."),
         Feature(symbol: "square.stack.fill", title: "Deine Mediathek", text: "Playlists, Lieblingssongs, automatische Mixe und eigene Musikdateien an einem Ort."),
         Feature(symbol: "arrow.down.circle.fill", title: "Offline hören", text: "Lade frei lizenzierte Titel herunter und höre sie ohne Internet."),
         Feature(symbol: "hand.raised.fill", title: "Privat", text: "Kein Konto, keine Werbung, kein Tracking – deine Daten bleiben auf dem iPhone.")
@@ -34,7 +34,7 @@ struct WelcomeView: View {
                         .padding(.top, 48)
 
                     VStack(spacing: 8) {
-                        Text("Willkommen bei Klang")
+                        Text("Willkommen bei Music")
                             .font(.largeTitle.weight(.bold))
                             .multilineTextAlignment(.center)
                         Text("Musik hören, entdecken und sammeln.")
@@ -109,23 +109,21 @@ struct WelcomeView: View {
     }
 }
 
-/// Klang-Logo: Farbverlauf mit stilisierter Schallwelle (eigene Marke, keine fremden Logos).
+/// App-Logo: dasselbe Bild wie das App-Icon (Note auf türkis-blauem Verlauf).
 struct KlangLogo: View {
     var body: some View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
-            ZStack {
-                RoundedRectangle(cornerRadius: side * 0.23, style: .continuous)
-                    .fill(KlangGradients.linear("#FF2E5B", "#8E5CF7"))
-                HStack(alignment: .center, spacing: side * 0.06) {
-                    ForEach([0.34, 0.62, 0.86, 0.55, 0.3], id: \.self) { height in
-                        Capsule()
-                            .fill(.white)
-                            .frame(width: side * 0.09, height: side * height * 0.8)
-                    }
+            let shape = RoundedRectangle(cornerRadius: side * 0.225, style: .continuous)
+            Image("BrandIcon")
+                .resizable()
+                .interpolation(.high)
+                .frame(width: side, height: side)
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                 }
-            }
-            .frame(width: side, height: side)
+                .shadow(color: .black.opacity(0.14), radius: side * 0.06, y: side * 0.03)
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)

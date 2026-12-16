@@ -193,7 +193,7 @@ struct SpotifyConnectView: View {
 
         Section("So geht’s") {
             GuideStep(number: 1, text: "Öffne das Spotify-Developer-Dashboard und melde dich mit deinem Spotify-Konto an.")
-            GuideStep(number: 2, text: "Tippe auf „Create app“. Name und Beschreibung sind frei wählbar, z. B. „Klang Übertragung“.")
+            GuideStep(number: 2, text: "Tippe auf „Create app“. Name und Beschreibung sind frei wählbar, z. B. „Music Übertragung“.")
             GuideStep(number: 3, text: "Trage als Redirect URI genau diese Adresse ein und wähle als API „Web API“:")
             HStack {
                 Text(SpotifyLibraryClient.redirectURI)
@@ -293,7 +293,7 @@ struct SpotifyConnectView: View {
 
         Section {
             Label {
-                Text("Klang fragt nur Lesezugriff auf Playlists und gespeicherte Titel an. Die Anmeldung läuft in einem privaten Browserfenster; das Zugriffstoken bleibt im Arbeitsspeicher und wird nie gespeichert.")
+                Text("Music fragt nur Lesezugriff auf Playlists und gespeicherte Titel an. Die Anmeldung läuft in einem privaten Browserfenster; das Zugriffstoken bleibt im Arbeitsspeicher und wird nie gespeichert.")
             } icon: {
                 Image(systemName: "lock.shield")
                     .foregroundStyle(.tint)
@@ -367,7 +367,7 @@ struct SpotifyConnectView: View {
                 Label("Lieblingssongs", systemImage: "star.fill")
             }
         } footer: {
-            Text("Gespeicherte Titel werden in Klang als Lieblingssongs markiert.")
+            Text("Gespeicherte Titel werden in Music als Lieblingssongs markiert.")
         }
 
         Section {
@@ -407,7 +407,7 @@ struct SpotifyConnectView: View {
             } header: {
                 Text("Gefolgte Playlists · \(session.followedPlaylists.count)")
             } footer: {
-                Text("Spotify gibt den Inhalt fremder Playlists an Developer-Apps nicht heraus. Speichere sie in Spotify als eigene Kopie („Zu Playlist hinzufügen“ › „Neue Playlist“), dann kann Klang sie übertragen.")
+                Text("Spotify gibt den Inhalt fremder Playlists an Developer-Apps nicht heraus. Speichere sie in Spotify als eigene Kopie („Zu Playlist hinzufügen“ › „Neue Playlist“), dann kann Music sie übertragen.")
             }
         }
     }

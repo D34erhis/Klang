@@ -200,7 +200,7 @@ private struct TransferStartView: View {
                         .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
                     Text("Mediathek übertragen")
                         .font(.title2.bold())
-                    Text("Übernimm Playlists und Lieblingssongs aus Spotify, YouTube Music oder SoundCloud. Klang sucht jeden Titel in freien, legalen Quellen – gefunden wird, was dort verfügbar ist.")
+                    Text("Übernimm Playlists und Lieblingssongs aus Spotify, YouTube Music oder SoundCloud. Music sucht jeden Titel in freien, legalen Quellen – gefunden wird, was dort verfügbar ist.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -467,7 +467,7 @@ private struct TransferServiceView: View {
         } header: {
             Text("Google Takeout")
         } footer: {
-            Text("Takeout enthält zu jedem Titel nur die Video-ID. Titel und Interpret ermittelt Klang über die öffentliche oEmbed-Schnittstelle von YouTube – dabei wird nur der Videolink übertragen.")
+            Text("Takeout enthält zu jedem Titel nur die Video-ID. Titel und Interpret ermittelt Music über die öffentliche oEmbed-Schnittstelle von YouTube – dabei wird nur der Videolink übertragen.")
         }
 
         Section {
@@ -492,7 +492,7 @@ private struct TransferServiceView: View {
         } header: {
             Text("Links")
         } footer: {
-            Text("Tippe in SoundCloud bei einem Track auf „Teilen“ › „Link kopieren“. Titel und Interpret ermittelt Klang über die öffentliche oEmbed-Schnittstelle von SoundCloud.")
+            Text("Tippe in SoundCloud bei einem Track auf „Teilen“ › „Link kopieren“. Titel und Interpret ermittelt Music über die öffentliche oEmbed-Schnittstelle von SoundCloud.")
         }
 
         Section {
@@ -504,7 +504,7 @@ private struct TransferServiceView: View {
         } header: {
             Text("CSV-Export")
         } footer: {
-            Text("SoundCloud gewährt Zugriff auf seine Programmierschnittstelle nur mit kostenpflichtigem Abo. Klang nutzt deshalb Links und Exportdateien.")
+            Text("SoundCloud gewährt Zugriff auf seine Programmierschnittstelle nur mit kostenpflichtigem Abo. Music nutzt deshalb Links und Exportdateien.")
         }
     }
 
@@ -683,7 +683,7 @@ private struct TransferReviewView: View {
                     .textCase(nil)
                 }
             } footer: {
-                Text("Playlists werden in Klang als eigene Playlists angelegt, Lieblingssongs als Favoriten markiert. Bereits übertragene Playlists werden ergänzt statt doppelt angelegt.")
+                Text("Playlists werden in Music als eigene Playlists angelegt, Lieblingssongs als Favoriten markiert. Bereits übertragene Playlists werden ergänzt statt doppelt angelegt.")
             }
 
             Section {
@@ -877,7 +877,7 @@ private struct TransferProgressView: View {
 
             Spacer()
 
-            Text("Du kannst dieses Fenster schließen – die Übertragung läuft weiter, solange Klang geöffnet ist.")
+            Text("Du kannst dieses Fenster schließen – die Übertragung läuft weiter, solange Music geöffnet ist.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -987,7 +987,7 @@ private struct TransferReportView: View {
                         }
                     }
                 } footer: {
-                    Text("Klang findet nur Titel, die bei Audius, Jamendo, im Internet Archive oder über Openverse frei verfügbar sind. Kommerzielle Hits fehlen dort meist – tippe in einer Liste auf die Lupe, um ähnliche Musik zu finden.")
+                    Text("Music findet nur Titel, die bei Audius, Jamendo, im Internet Archive oder über Openverse frei verfügbar sind. Kommerzielle Hits fehlen dort meist – tippe in einer Liste auf die Lupe, um ähnliche Musik zu finden.")
                 }
             }
 
@@ -1148,7 +1148,7 @@ private struct TransferResultView: View {
                                         .frame(width: 36, height: 36)
                                 }
                                 .buttonStyle(.borderless)
-                                .accessibilityLabel("In Klang nach „\(entry.displayText)“ suchen")
+                                .accessibilityLabel("In Music nach „\(entry.displayText)“ suchen")
                             }
                         }
                         .contextMenu {
@@ -1167,7 +1167,7 @@ private struct TransferResultView: View {
                 } header: {
                     Text("Nicht gefunden · \(missing.count)")
                 } footer: {
-                    Text("Diese Titel sind in den freien Quellen nicht verfügbar. Mit der Lupe suchst du in Klang nach dem Titel oder ähnlicher Musik.")
+                    Text("Diese Titel sind in den freien Quellen nicht verfügbar. Mit der Lupe suchst du in Music nach dem Titel oder ähnlicher Musik.")
                 }
             }
         }

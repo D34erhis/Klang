@@ -490,7 +490,7 @@ extension HeroCard where Artwork == ArtworkImage {
 /// Breite Sender-Karte oben im Radio-Tab (wie die großen Sender-Karten in Apple Music).
 struct StationHeroCard: View {
     let seed: StationSeed
-    var caption = "Klang Sender"
+    var caption = "Music Radio"
     @Environment(PlaybackController.self) private var player
 
     var body: some View {

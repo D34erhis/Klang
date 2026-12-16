@@ -25,7 +25,7 @@ final class AppServices {
     let transfer: LibraryTransferModel
 
     init() {
-        // Ordner früh anlegen (inkl. „Klang Musik“ für die Dateien-App).
+        // Ordner früh anlegen (inkl. „Musik“ für die Dateien-App).
         _ = FileLocations.importedMusic
         _ = FileLocations.downloads
 

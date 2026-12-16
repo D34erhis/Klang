@@ -13,25 +13,39 @@ struct AudiusArtworkDTO: Decodable {
     let small: String?
     let medium: String?
     let large: String?
+    /// Weitere Server, die dieselben Bilder ausliefern.
+    let mirrors: [String]?
 
     enum CodingKeys: String, CodingKey {
         case small = "150x150"
         case medium = "480x480"
         case large = "1000x1000"
+        case mirrors
     }
 
     var artwork: Artwork? {
-        Artwork(small: small, medium: medium, large: large)
+        Artwork(small: small, medium: medium, large: large, mirrors: mirrors)
     }
 }
 
 struct AudiusCoverPhotoDTO: Decodable {
     let medium: String?
     let large: String?
+    let mirrors: [String]?
 
     enum CodingKeys: String, CodingKey {
         case medium = "640x"
         case large = "2000x"
+        case mirrors
+    }
+
+    /// Größtes Titelbild; die Ersatz-Server werden für die Bild-Pipeline registriert.
+    var bestURL: URL? {
+        let urls = [large, medium].compactMap { $0.flatMap(URL.init(httpString:)) }
+        if let mirrors, !mirrors.isEmpty {
+            ArtworkMirrors.shared.register(urls: urls, mirrors: mirrors.compactMap(URL.init(httpString:)))
+        }
+        return urls.first
     }
 }
 
@@ -405,7 +419,7 @@ public final class AudiusClient: Sendable {
         if dto.isDeactivated == true { return nil }
         let name = dto.name?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let displayName = (name?.isEmpty == false ? name : dto.handle), !displayName.isEmpty else { return nil }
-        let cover = (dto.coverPhoto?.large).flatMap(URL.init(httpString:)) ?? (dto.coverPhoto?.medium).flatMap(URL.init(httpString:))
+        let cover = dto.coverPhoto?.bestURL
         return Artist(
             source: .audius,
             sourceID: dto.id,

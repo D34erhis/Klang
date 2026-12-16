@@ -88,7 +88,7 @@ struct LyricsPanel: View {
         ContentUnavailableView {
             Label("Kein Songtext verfügbar", systemImage: "quote.bubble")
         } description: {
-            Text("Klang zeigt nur Songtexte, die die Musikquelle lizenziert mitliefert oder die du selbst hinzufügst (LRC- oder Textdatei).")
+            Text("Music zeigt nur Songtexte, die die Musikquelle lizenziert mitliefert oder die du selbst hinzufügst (LRC- oder Textdatei).")
         } actions: {
             Button {
                 showImporter = true

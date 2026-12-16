@@ -85,7 +85,7 @@ final class AppSettings {
 
         var displayName: String {
             switch self {
-            case .klang: return "Klang-Rot"
+            case .klang: return "Rot"
             case .coral: return "Koralle"
             case .violet: return "Violett"
             case .blue: return "Blau"

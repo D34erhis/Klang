@@ -14,7 +14,7 @@ public enum StationSeed: Hashable, Sendable, Codable {
         case .mood(let mood): return "\(mood.name) Station"
         case .track(let track): return "Station: \(track.title)"
         case .artist(let artist): return "\(artist.name) Station"
-        case .trending: return "Klang Hits Station"
+        case .trending: return "Music Hits Station"
         }
     }
 

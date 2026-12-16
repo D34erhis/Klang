@@ -455,7 +455,7 @@ struct HomeView: View {
 struct SourcesFooter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Klang spielt ausschließlich frei und legal verfügbare Musik: Audius, Jamendo, Internet Archive und Openverse sowie Internetradio über radio-browser.info.")
+            Text("Music spielt ausschließlich frei und legal verfügbare Musik: Audius, Jamendo, Internet Archive und Openverse sowie Internetradio über radio-browser.info.")
             Text("Lizenzen und Quellen findest du bei jedem Titel unter „Titelinfos“.")
         }
         .font(.footnote)

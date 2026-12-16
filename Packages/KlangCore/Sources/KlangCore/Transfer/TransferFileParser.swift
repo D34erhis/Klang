@@ -196,7 +196,7 @@ public enum TransferFileParser {
         let albums = (dictionary["albums"] as? [[String: Any]])?.count ?? 0
         let artists = (dictionary["artists"] as? [[String: Any]])?.count ?? 0
         if albums + artists > 0 {
-            result.warnings.append("Gespeicherte Alben (\(albums)) und Künstler:innen (\(artists)) werden nicht automatisch übernommen – Klang übernimmt Titel und Playlists.")
+            result.warnings.append("Gespeicherte Alben (\(albums)) und Künstler:innen (\(artists)) werden nicht automatisch übernommen – Music übernimmt Titel und Playlists.")
         }
         return result
     }

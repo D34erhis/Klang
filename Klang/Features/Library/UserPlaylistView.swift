@@ -205,7 +205,7 @@ struct UserPlaylistView: View {
     }
 
     private func shareText(_ playlist: UserPlaylist, tracks: [Track]) -> String {
-        var lines = ["\(playlist.name) – Playlist aus Klang", ""]
+        var lines = ["\(playlist.name) – Playlist aus Music", ""]
         for (index, track) in tracks.enumerated() {
             var line = "\(index + 1). \(track.title) – \(track.artistName)"
             if let link = track.permalink { line += " (\(link.absoluteString))" }

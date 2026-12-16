@@ -42,6 +42,10 @@ Die Oberfläche folgt dem Aufbau von Apple Music. Bilder kommen immer aus echten
   - Parallele Anfragen für dieselbe Sammlung werden zusammengefasst. Nach einem Fehler wartet Klang eine Minute, bevor es erneut lädt.
 - **Anfragen:** Die Vorschauen nutzen dieselben Anfragen wie die Feeds („Angesagte Songs“, „Mehr <Genre>“) und kommen deshalb meist aus dem Cache. Stimmungskacheln laden mit einer einzelnen, kleinen Suche.
 - **Farben aus dem Cover** (`ArtworkColorCache`): Die Top-Tipps bekommen einen Kartenfuß in der Farbe ihres Covers. Die Analyse läuft auf einer 120-Pixel-Fassung des Bildes.
+- **Collagen:** Zuerst kommt je Künstler:in ein Cover in die Collage, erst danach weitere. So zeigt eine Collage nicht viermal dasselbe Albumbild.
+- **Ersatz-Server für Cover** (`ArtworkMirrors` in KlangCore, genutzt von `ImagePipeline`): Audius verteilt jedes Bild auf mehrere Server und nennt sie in der Antwort („mirrors“). Klang merkt sich diese Server zu jedem Bildpfad, auch bei gespeicherten Titeln.
+  - Antwortet der erste Server nicht innerhalb von 8 Sekunden oder liefert er kein Bild, lädt die Pipeline dieselbe Datei von bis zu drei Ersatz-Servern.
+  - Gestörte Server kommen fünf Minuten lang zuletzt an die Reihe.
 - **Platzhalter:** Solange ein Cover lädt, ist die Fläche grau mit Notensymbol. Künstler:innen ohne Foto zeigen ihre Initialen. Radiosender zeigen ihr Logo vor einer unscharfen Fassung desselben Logos.
 
 ## Wiedergabe
@@ -148,13 +152,13 @@ TransferReport ──▶ Playlists anlegen/ergänzen, Favoriten, Mediathek, Beri
 | UserDefaults | Einstellungen (`AppSettings`) |
 | Keychain | Jamendo- und Spotify-Client-ID (`CredentialStore`) |
 | Application Support | Downloads, Cover-Cache, Wiedergabezustand, Übertragungsberichte |
-| Documents („Klang Musik“) | Importierte Musik (sichtbar in der Dateien-App) |
+| Documents („Musik“) | Importierte Musik, sichtbar in der Dateien-App unter „Music“. Frühere Versionen nutzten „Klang Musik“; der Ordner zieht beim ersten Start um. In der Datenbank stehen nur Dateinamen. |
 
 ## Tests
 
-`Packages/KlangCore/Tests` enthält 143 Tests, davon 13 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
+`Packages/KlangCore/Tests` enthält 147 Tests, davon 13 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
 
-- das Decoding aller Provider anhand echter API-Antworten,
+- das Decoding aller Provider anhand echter API-Antworten, samt Ersatz-Servern für Cover,
 - Warteschlange, Suche/Ranking, LRC und Personalisierung,
 - Lossless-Erkennung, Parser, Titelbereinigung und Abgleich,
 - den ZIP-Leser und die Spotify-Logik (PKCE-Testvektor aus RFC 7636),

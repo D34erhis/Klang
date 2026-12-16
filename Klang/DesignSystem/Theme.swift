@@ -45,13 +45,6 @@ enum KlangMetrics {
     static let miniPlayerHeight: CGFloat = 60
 }
 
-/// Farbverläufe der Marke (App-Logo). Inhalte bekommen ihre Farben aus echten Covern.
-enum KlangGradients {
-    static func linear(_ start: String, _ end: String) -> LinearGradient {
-        LinearGradient(colors: [Color(hex: start), Color(hex: end)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-}
-
 // MARK: - Glas-Effekt (iOS 26 „Liquid Glass“, sonst Material)
 
 struct GlassBackground<S: Shape>: ViewModifier {

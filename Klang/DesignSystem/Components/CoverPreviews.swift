@@ -98,20 +98,28 @@ struct CoverPreview: Codable, Equatable, Sendable {
 
     /// Nimmt die ersten unterschiedlichen Cover und Namen aus einer Titelliste.
     static func from(_ tracks: [Track]) -> CoverPreview? {
+        // Erst ein Cover je Künstler:in (sonst zeigt die Collage oft viermal dasselbe Bild),
+        // dann mit weiteren verschiedenen Covern auffüllen.
         var seenArtwork = Set<URL>()
-        var seenNames = Set<String>()
+        var seenArtists = Set<String>()
         var artworks: [Artwork] = []
-        var names: [String] = []
-        for track in tracks {
-            if artworks.count < 4, let artwork = track.artwork, let key = artwork.best, seenArtwork.insert(key).inserted {
+        for pass in 0..<2 where artworks.count < 4 {
+            for track in tracks {
+                guard artworks.count < 4, let artwork = track.artwork, let key = artwork.best, !seenArtwork.contains(key) else { continue }
+                let artist = (track.artistID ?? track.artistName).lowercased()
+                if pass == 0 && seenArtists.contains(artist) { continue }
+                seenArtwork.insert(key)
+                seenArtists.insert(artist)
                 artworks.append(artwork)
             }
+        }
+
+        var seenNames = Set<String>()
+        var names: [String] = []
+        for track in tracks where names.count < 4 {
             let name = track.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if names.count < 4, !name.isEmpty, seenNames.insert(name.lowercased()).inserted {
+            if !name.isEmpty, seenNames.insert(name.lowercased()).inserted {
                 names.append(name)
-            }
-            if artworks.count >= 4 && names.count >= 4 {
-                break
             }
         }
         guard !artworks.isEmpty || !names.isEmpty else { return nil }
