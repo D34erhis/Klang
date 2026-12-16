@@ -101,6 +101,10 @@ final class AppRouter {
         if let genreID = UserDefaults.standard.string(forKey: "klang.openGenre"), let genre = Genre.with(id: genreID) {
             paths[selectedTab] = [.genre(genre)]
         }
+        // Albumseite direkt öffnen (`-klang.openAlbum appleMusic:1440742903`).
+        if let albumID = UserDefaults.standard.string(forKey: "klang.openAlbum"), !albumID.isEmpty {
+            paths[selectedTab] = [.albumID(id: albumID, title: "")]
+        }
         #endif
     }
 

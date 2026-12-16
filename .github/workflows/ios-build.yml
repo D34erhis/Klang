@@ -160,6 +160,13 @@ jobs:
           xcrun simctl io "$UDID" screenshot screenshots/4-genre-hell.png
           check_running "Genre-Seite"
 
+          # Album aus dem Apple-Music-Katalog (My Beautiful Dark Twisted Fantasy)
+          xcrun simctl terminate "$UDID" de.klang.app || true
+          xcrun simctl launch "$UDID" de.klang.app -settings.didShowWelcome YES -klang.startTab library -klang.openAlbum appleMusic:1440742903
+          sleep 14
+          xcrun simctl io "$UDID" screenshot screenshots/4-album-apple-music.png
+          check_running "Apple-Music-Album"
+
           xcrun simctl terminate "$UDID" de.klang.app || true
           xcrun simctl launch "$UDID" de.klang.app -settings.didShowWelcome YES -klang.demoPlayer YES
           sleep 20

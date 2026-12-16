@@ -104,7 +104,7 @@ Playlists werden als eigene Playlists angelegt, Lieblingssongs als Favoriten mar
 1. Das Projekt in ein eigenes GitHub-Repository hochladen.
 2. Der Workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) startet bei jedem Push:
    - Er führt die Tests auf Linux aus.
-   - Er baut die App auf einem macOS-Runner und startet sie in einem **iPhone-15-Simulator**. Als Artefakt `simulator-screenshots` liegen Screenshots der Einführung, aller Tabs, einer Genre-Seite, des Players und des Home-Bildschirms mit dem Icon bei, hell und dunkel.
+   - Er baut die App auf einem macOS-Runner und startet sie in einem **iPhone-15-Simulator**. Als Artefakt `simulator-screenshots` liegen Screenshots der Einführung, aller Tabs, einer Genre-Seite, eines Apple-Music-Albums, des Players und des Home-Bildschirms mit dem Icon bei, hell und dunkel.
    - Er erzeugt eine **unsignierte IPA** (`Music-unsigniert-ipa`).
 
    Reine Text-Änderungen (`*.md`, `docs/`) lösen keinen Build aus. Sind die macOS-Runner von GitHub ausgelastet, lässt sich der Lauf unter *Actions › iOS-Build › Run workflow* von Hand starten und dabei der andere Runner wählen (Intel oder Apple Silicon). Bei privaten Repos verbrauchen macOS-Minuten das kostenlose Kontingent deutlich schneller als Linux.
