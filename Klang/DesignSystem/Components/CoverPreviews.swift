@@ -114,14 +114,8 @@ struct CoverPreview: Codable, Equatable, Sendable {
             }
         }
 
-        var seenNames = Set<String>()
-        var names: [String] = []
-        for track in tracks where names.count < 4 {
-            let name = track.artistName.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !name.isEmpty, seenNames.insert(name.lowercased()).inserted {
-                names.append(name)
-            }
-        }
+        // „Mit Kanye West, KIDS SEE GHOSTS …“ statt „Mit Kanye West, JAŸ-Z & Kanye West …“.
+        let names = ArtistNames.distinct(tracks.map(\.artistName), limit: 4)
         guard !artworks.isEmpty || !names.isEmpty else { return nil }
         return CoverPreview(artworks: artworks, artistNames: names, createdAt: Date())
     }

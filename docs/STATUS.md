@@ -17,7 +17,7 @@
 | App: Übertragungs-Oberfläche (Spotify, YouTube Music, SoundCloud, Dateien) | ✅ kompiliert |
 | App: Überblenden & AutoMix (zwei Decks, Profil-Cache, Einstellungen, Schalter, Anzeige) | ✅ kompiliert, am Gerät offen |
 | Build mit Xcode, Start im iPhone-15-Simulator | ✅ Xcode 26.3 (iOS-26.2-SDK): 0 Fehler, App startet ohne Absturz. Letzter Lauf 16.12.2026: Home-Bildschirm zeigt „Music“ mit dem neuen Icon, Cover laden vollständig |
-| GitHub-Actions-Workflow (Tests, Simulator-Start mit Screenshots, unsignierte IPA) | ✅ läuft im Repo `D34erhis/Klang` |
+| GitHub-Actions-Workflow (Tests, Simulator-Start mit Screenshots, unsignierte IPA) | ⚠️ Tests und Simulator ✅ (Lauf 49855142432). Der IPA-Job wurde am 16.12.2026 von GitHub nicht gestartet: Abrechnungs- bzw. Ausgabenlimit des Kontos, siehe unten |
 | Name „Music“ und Icon (Note auf Türkis-Blau; hell, dunkel, getönt) | ✅ eingebaut, Bundle-ID unverändert |
 | Cover-Ersatz-Server (Audius „mirrors“) | ✅ fertig, getestet |
 | KlangCore: Apple-Music-Katalog (iTunes-Suche, Diskografien, Anfrage-Budget, Mehrfach-Lookup) | ✅ fertig, getestet (auch live) |
@@ -27,7 +27,7 @@
 ## Tests
 
 ```
-KlangCore: 166 Tests, 0 Fehler (15 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
+KlangCore: 167 Tests, 0 Fehler (15 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
 Live-Tests (KLANG_LIVE_TESTS=1): 15 Tests, 0 Fehler
 ```
 
@@ -44,6 +44,10 @@ Entwickelt wurde in einem Linux-Container ohne Mac. Gebaut und gestartet wird di
   - Die Einführung überspringt er mit dem Startargument `-settings.didShowWelcome YES`.
   - Den Tab wählt er mit `-klang.startTab <tab>`. Dieses Argument gilt nur in Debug-Builds.
 - **IPA:** Der Workflow erzeugt eine unsignierte IPA (iOS 18 oder neuer, Hintergrund-Audio aktiv). Installiert wird sie mit Sideloadly oder AltStore, siehe README.
+  - **16.12.2026:** Für den Stand mit Apple Music und den Kanye-West-Alben (Commit `7fd7584`) gibt es noch keine IPA. GitHub hat den IPA-Job nicht gestartet, mit dem Hinweis: „The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings“.
+  - Wahrscheinliche Ursache: Die kostenlosen Actions-Minuten des privaten Repos sind aufgebraucht (macOS-Minuten zählen zehnfach). Prüfen und ändern lässt sich das nur im GitHub-Konto unter „Billing & plans“.
+  - Wege: auf das Zurücksetzen der Minuten zum Monatsanfang warten, das Repo öffentlich machen (dann sind die Standard-Runner kostenlos; im Repo liegen keine Schlüssel) oder das Ausgabenlimit anpassen. Danach den Workflow neu starten: Actions › iOS-Build › Run workflow.
+  - Die letzte vorhandene IPA stammt aus Lauf 49798355433 (vor Apple Music).
 - **Runner-Engpässe:** Die macOS-Runner von GitHub waren am 15.12.2026 mehrfach ausgelastet. Jobs wurden nach 15 Minuten ohne Runner abgebrochen („not acquired by Runner of type hosted“). Der Workflow nutzt deshalb standardmäßig Intel-Macs (`macos-15-intel`). Beim manuellen Start lässt sich `macos-latest` wählen.
 - **Am echten iPhone** lassen sich nur dort prüfen:
   - Ton und Hintergrundwiedergabe,

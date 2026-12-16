@@ -242,3 +242,28 @@ extension MusicCatalog {
         return Array([Track].interleaving(shuffled).uniqued(by: \.deduplicationKey).prefix(limit))
     }
 }
+
+/// Namen für Beschreibungen wie „Mit A, B und C“.
+public enum ArtistNames {
+    /// Bis zu `limit` verschiedene Namen in der gegebenen Reihenfolge. Gemeinsame Angaben wie
+    /// „JAŸ-Z & Kanye West“ erscheinen nicht zusätzlich zu „Kanye West“; steht die gemeinsame
+    /// Angabe zuerst da, ersetzt der kürzere Name sie.
+    public static func distinct(_ names: [String], limit: Int = 4) -> [String] {
+        var result: [String] = []
+        for raw in names {
+            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, !name.searchTokens.isEmpty else { continue }
+            if result.contains(where: { name.containsWords(of: $0) }) { continue }
+            if result.contains(where: { $0.containsWords(of: name) }) {
+                let first = result.firstIndex { $0.containsWords(of: name) } ?? result.endIndex
+                result = result.enumerated()
+                    .filter { $0.offset == first || !$0.element.containsWords(of: name) }
+                    .map { $0.offset == first ? name : $0.element }
+                continue
+            }
+            guard result.count < limit else { continue }
+            result.append(name)
+        }
+        return result
+    }
+}

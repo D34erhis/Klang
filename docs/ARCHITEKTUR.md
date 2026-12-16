@@ -179,7 +179,7 @@ TransferReport ──▶ Playlists anlegen/ergänzen, Favoriten, Mediathek, Beri
 
 ## Tests
 
-`Packages/KlangCore/Tests` enthält 166 Tests, davon 15 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
+`Packages/KlangCore/Tests` enthält 167 Tests, davon 15 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
 
 - das Decoding aller Provider anhand echter API-Antworten, samt Ersatz-Servern für Cover,
 - den Apple-Music-Katalog: Abbildung von Alben und Titeln, Diskografie ohne Gastauftritte und Doppelungen, Standardausgaben, Anfrage-Budget, mehrere Alben pro Anfrage, den Abschnitt für die Musik-App (Grenzen, „Als Nächstes“, Schlaf-Timer-Ende, doppelte Titel) und das Nachführen der Warteschlange,

@@ -232,6 +232,18 @@ final class PersonalizationTests: XCTestCase {
         XCTAssertEqual(Set(first.map(\.id)).count, 20)
     }
 
+    func testDistinctArtistNamesSkipSharedCredits() {
+        XCTAssertEqual(
+            ArtistNames.distinct(["Kanye West", "¥$, Kanye West & Ty Dolla $ign", "JAŸ-Z & Kanye West", "KIDS SEE GHOSTS", "kanye west", "Kid Cudi"]),
+            ["Kanye West", "KIDS SEE GHOSTS", "Kid Cudi"]
+        )
+        XCTAssertEqual(ArtistNames.distinct(["JAŸ-Z & Kanye West", "Kanye West & Travis Scott", "Kanye West"]), ["Kanye West"],
+                       "der kürzere Name ersetzt gemeinsame Angaben")
+        XCTAssertEqual(ArtistNames.distinct(["Simon & Garfunkel", "Mumford & Sons"]), ["Simon & Garfunkel", "Mumford & Sons"])
+        XCTAssertEqual(ArtistNames.distinct(["A1", "B2", "C3", "D4", "E5"], limit: 4), ["A1", "B2", "C3", "D4"])
+        XCTAssertEqual(ArtistNames.distinct(["", "  ", "Ye", "Kanye West"]), ["Ye", "Kanye West"], "„Ye“ ist nicht Teil von „Kanye West“")
+    }
+
     func testFavoritesMixFillsUpWithLibrarySongs() {
         let favorite = Track(source: .audius, sourceID: "fav", title: "Lieblingssong", artistName: "A")
         let library = (0..<80).map { Track(source: .appleMusic, sourceID: "\($0)", title: "Song \($0)", artistName: "Kanye West") }
