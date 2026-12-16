@@ -170,8 +170,11 @@ final class AppleMusicCatalogTests: XCTestCase {
         let items = try decode(#"{"results":["# + rows.joined(separator: ",") + "]}")
         let albums = AppleMusicCatalogClient.discography(from: items, artistID: "1714710847", artistName: "Ye")
         XCTAssertEqual(albums.map(\.sourceID), ["1815824959", "1818888557"], "„Kanye West“ enthält „ye“ nur als Wortteil")
-        XCTAssertTrue(AppleMusicCatalogClient.containsWordSequence(["jay", "z", "kanye", "west"], ["kanye", "west"]))
-        XCTAssertFalse(AppleMusicCatalogClient.containsWordSequence(["kanye", "west"], ["ye"]))
+        XCTAssertTrue("JAŸ-Z & Kanye West".containsWords(of: "Kanye West"))
+        XCTAssertTrue("Kanye West & Travis Scott".containsWords(of: "kanye west"))
+        XCTAssertFalse("Kanye West".containsWords(of: "Ye"))
+        XCTAssertFalse("West Kanye".containsWords(of: "Kanye West"), "Reihenfolge zählt")
+        XCTAssertFalse("Kanye".containsWords(of: ""))
     }
 
     func testSearchAlbumsPreferExplicitOriginal() throws {

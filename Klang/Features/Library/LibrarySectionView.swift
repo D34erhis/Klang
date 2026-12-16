@@ -474,11 +474,21 @@ struct LibraryAlbumsView: View {
         }
         // Gespeicherte Alben anhand von Titel und Künstler:in erkennen (ohne jeden Titel zu dekodieren).
         let savedKeys = Set(result.map { "\($0.title.lowercased())|\($0.artist.lowercased())" })
+        // Titel mit Gästen („Kanye West & Travis Scott“) gehören trotzdem zum gespeicherten Album:
+        // bei gleichem Albumtitel entscheidet die Album-ID des Titels.
+        var savedAlbumIDsByTitle: [String: Set<String>] = [:]
+        for entry in result {
+            if case .saved(let album) = entry.kind {
+                savedAlbumIDsByTitle[album.title.lowercased(), default: []].insert(album.id)
+            }
+        }
         var groups: [String: (first: LibraryTrack, count: Int)] = [:]
         var order: [String] = []
         for record in library.libraryRecords() where !record.albumTitle.isEmpty {
-            let key = "\(record.albumTitle.lowercased())|\(record.artistName.lowercased())"
+            let titleKey = record.albumTitle.lowercased()
+            let key = "\(titleKey)|\(record.artistName.lowercased())"
             if savedKeys.contains(key) { continue }
+            if let ids = savedAlbumIDsByTitle[titleKey], let albumID = record.track?.albumID, ids.contains(albumID) { continue }
             if let group = groups[key] {
                 groups[key] = (group.first, group.count + 1)
             } else {
@@ -586,9 +596,21 @@ struct LibraryArtistsView: View {
             guard case .artist(let artist) = item else { continue }
             byName[artist.name.lowercased()] = Entry(id: artist.id, name: artist.name, artist: artist, artworkURL: artist.artwork?.url(forPointSize: 56), trackCount: 0)
         }
+        // Titel mit Gästen („Kanye West & Travis Scott“) zählen zur gespeicherten Künstlerin/zum
+        // gespeicherten Künstler, statt als eigener Eintrag zu erscheinen.
+        let savedNames = byName.values.map(\.name).sorted { $0.count > $1.count }
+        var resolvedKeys: [String: String] = [:]
         var counts: [String: (name: String, count: Int, artwork: URL?)] = [:]
         for record in library.libraryRecords() where !record.artistName.isEmpty {
-            let key = record.artistName.lowercased()
+            let raw = record.artistName.lowercased()
+            let key: String
+            if let known = resolvedKeys[raw] {
+                key = known
+            } else {
+                let owner = byName[raw] == nil ? savedNames.first(where: { record.artistName.containsWords(of: $0) }) : nil
+                key = owner?.lowercased() ?? raw
+                resolvedKeys[raw] = key
+            }
             var value = counts[key] ?? (record.artistName, 0, nil)
             value.count += 1
             if value.artwork == nil { value.artwork = record.artworkURL }

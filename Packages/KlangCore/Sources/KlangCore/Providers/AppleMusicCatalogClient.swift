@@ -450,11 +450,10 @@ public final class AppleMusicCatalogClient: Sendable {
     /// Diskografie aus einem Künstler-Lookup: eigene Veröffentlichungen und gemeinsame Alben
     /// (Name enthält die Künstlerin/den Künstler), ohne Gastauftritte, Clean-Doppelungen und Vorab-Fassungen.
     static func discography(from items: [ITunesItemDTO], artistID: String, artistName: String) -> [Album] {
-        let wantedWords = artistName.searchTokens
         let candidates = items.compactMap(mapAlbumCandidate).filter { candidate in
             let ownRelease = candidate.artistRawID == artistID
             // Ganze Wörter vergleichen: „Ye“ darf nicht auf „Kanye West“ passen.
-            let sharedRelease = containsWordSequence(candidate.album.artistName.searchTokens, wantedWords)
+            let sharedRelease = candidate.album.artistName.containsWords(of: artistName)
             guard ownRelease || sharedRelease else { return false }
             if candidate.isFeature && !ownRelease { return false }
             return true
@@ -465,14 +464,6 @@ public final class AppleMusicCatalogClient: Sendable {
             .sorted { ($0.releaseDate ?? .distantPast) > ($1.releaseDate ?? .distantPast) }
     }
 
-    /// Enthält `words` die Wortfolge `wanted` (z. B. „kanye west“ in „jay z kanye west“)?
-    static func containsWordSequence(_ words: [String], _ wanted: [String]) -> Bool {
-        guard !wanted.isEmpty, words.count >= wanted.count else { return false }
-        for start in 0...(words.count - wanted.count) where Array(words[start..<(start + wanted.count)]) == wanted {
-            return true
-        }
-        return false
-    }
 
     static func mapTrack(_ dto: ITunesItemDTO, fallbackAlbum: Album? = nil) -> Track? {
         guard dto.wrapperType == "track", dto.kind == "song", let id = appleID(dto.trackId),

@@ -29,6 +29,18 @@ extension String {
         normalizedForSearch.split(separator: " ").map(String.init)
     }
 
+    /// Kommt `name` als ganze Wörter in diesem Text vor? „Kanye West & Travis Scott“ enthält
+    /// „Kanye West“, „Kanye West“ enthält aber nicht „Ye“.
+    public func containsWords(of name: String) -> Bool {
+        let words = searchTokens
+        let wanted = name.searchTokens
+        guard !wanted.isEmpty, words.count >= wanted.count else { return false }
+        for start in 0...(words.count - wanted.count) where Array(words[start..<(start + wanted.count)]) == wanted {
+            return true
+        }
+        return false
+    }
+
     /// Entfernt typische Dateiendungen und Unterstriche aus Dateinamen.
     public var cleanedFileTitle: String {
         var name = self
