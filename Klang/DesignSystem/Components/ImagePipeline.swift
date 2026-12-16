@@ -94,41 +94,109 @@ final class ImagePipeline: @unchecked Sendable {
             return downsample(data: data, maxPixelSize: pixelSize)
         }
 
-        // Audius verteilt Cover auf viele Server. Antwortet einer nicht oder liefert kein Bild,
-        // kommt dieselbe Datei von einem Ersatz-Server; bekannte Störungen werden zuletzt versucht.
+        // Audius verteilt Cover auf viele Server und nennt Ersatz-Server mit derselben Datei.
         let mirrors = ArtworkMirrors.shared
         let primary = url.upgradedToHTTPS
         let alternatives = mirrors.alternatives(for: primary)
-        let hasAlternatives = !alternatives.isEmpty
-        let candidates = hasAlternatives && mirrors.isFailing(primary)
-            ? alternatives + [primary]
-            : [primary] + alternatives
-
-        for candidate in candidates.prefix(4) {
-            var request = URLRequest(url: candidate)
-            request.setValue(HTTPClient.defaultUserAgent, forHTTPHeaderField: "User-Agent")
-            if hasAlternatives {
-                // Lieber schnell zum nächsten Server wechseln als lange auf einen hängenden zu warten.
-                request.timeoutInterval = 8
-            }
-            do {
-                let (data, response) = try await session.data(for: request)
-                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                    if hasAlternatives { mirrors.markFailed(candidate) }
-                    continue
-                }
-                guard let image = downsample(data: data, maxPixelSize: pixelSize) else {
-                    if hasAlternatives { mirrors.markFailed(candidate) }
-                    continue
-                }
-                if hasAlternatives { mirrors.markSucceeded(candidate) }
-                return image
-            } catch {
-                if (error as? URLError)?.code == .cancelled || Task.isCancelled { return nil }
-                if hasAlternatives { mirrors.markFailed(candidate) }
-            }
+        guard !alternatives.isEmpty else {
+            return await fetch(primary, pixelSize: pixelSize, session: session, timeout: nil)
         }
-        return nil
+        // Bekannte Störungen zuletzt; höchstens vier Server je Bild.
+        let candidates = Array((mirrors.isFailing(primary) ? alternatives + [primary] : [primary] + alternatives).prefix(4))
+        return await firstImage(
+            from: candidates,
+            hedgeDelay: hedgeDelay,
+            attempt: { candidate in await fetch(candidate, pixelSize: pixelSize, session: session, timeout: 8) },
+            failed: { mirrors.markFailed($0) },
+            succeeded: { winner, overtaken in
+                mirrors.markSucceeded(winner)
+                overtaken.forEach { mirrors.markFailed($0) }
+            }
+        )
+    }
+
+    /// Wartezeit, bis parallel beim nächsten Server angefragt wird.
+    static let hedgeDelay: UInt64 = 2_500_000_000
+
+    private static func fetch(_ url: URL, pixelSize: Int, session: URLSession, timeout: TimeInterval?) async -> UIImage? {
+        var request = URLRequest(url: url)
+        request.setValue(HTTPClient.defaultUserAgent, forHTTPHeaderField: "User-Agent")
+        if let timeout {
+            request.timeoutInterval = timeout
+        }
+        guard let (data, response) = try? await session.data(for: request) else { return nil }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            return nil
+        }
+        return downsample(data: data, maxPixelSize: pixelSize)
+    }
+
+    private enum RaceEvent: @unchecked Sendable {
+        case finished(index: Int, image: UIImage?)
+        case hedge(generation: Int)
+    }
+
+    /// Fragt die Server der Reihe nach an. Scheitert einer, kommt sofort der nächste dran;
+    /// antwortet einer nicht innerhalb von `hedgeDelay`, läuft der nächste parallel.
+    /// Das erste gültige Bild gewinnt, die übrigen Anfragen werden abgebrochen.
+    /// Überholte (zu langsame) Server meldet `succeeded`, damit sie vorerst zuletzt drankommen.
+    static func firstImage(
+        from candidates: [URL],
+        hedgeDelay: UInt64,
+        attempt: @escaping @Sendable (URL) async -> UIImage?,
+        failed: (URL) -> Void,
+        succeeded: (_ winner: URL, _ overtaken: [URL]) -> Void
+    ) async -> UIImage? {
+        guard !candidates.isEmpty else { return nil }
+        return await withTaskGroup(of: RaceEvent.self, returning: UIImage?.self) { group in
+            var nextIndex = 0
+            var running = Set<Int>()
+            var generation = 0
+
+            func startNext() {
+                guard nextIndex < candidates.count else { return }
+                let index = nextIndex
+                let url = candidates[index]
+                nextIndex += 1
+                running.insert(index)
+                group.addTask {
+                    .finished(index: index, image: await attempt(url))
+                }
+                generation += 1
+                if nextIndex < candidates.count {
+                    let current = generation
+                    group.addTask {
+                        try? await Task.sleep(nanoseconds: hedgeDelay)
+                        return .hedge(generation: current)
+                    }
+                }
+            }
+
+            startNext()
+            while let event = await group.next() {
+                switch event {
+                case .finished(let index, let image?):
+                    let overtaken = running.filter { $0 < index }.sorted().map { candidates[$0] }
+                    succeeded(candidates[index], overtaken)
+                    group.cancelAll()
+                    return image
+                case .finished(let index, nil):
+                    running.remove(index)
+                    failed(candidates[index])
+                    if nextIndex < candidates.count {
+                        startNext()
+                    } else if running.isEmpty {
+                        group.cancelAll()
+                        return nil
+                    }
+                case .hedge(let firedGeneration):
+                    if firedGeneration == generation {
+                        startNext()
+                    }
+                }
+            }
+            return nil
+        }
     }
 
     static func downsample(data: Data, maxPixelSize: Int) -> UIImage? {

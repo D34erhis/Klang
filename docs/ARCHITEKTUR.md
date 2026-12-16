@@ -44,8 +44,8 @@ Die Oberfläche folgt dem Aufbau von Apple Music. Bilder kommen immer aus echten
 - **Farben aus dem Cover** (`ArtworkColorCache`): Die Top-Tipps bekommen einen Kartenfuß in der Farbe ihres Covers. Die Analyse läuft auf einer 120-Pixel-Fassung des Bildes.
 - **Collagen:** Zuerst kommt je Künstler:in ein Cover in die Collage, erst danach weitere. So zeigt eine Collage nicht viermal dasselbe Albumbild.
 - **Ersatz-Server für Cover** (`ArtworkMirrors` in KlangCore, genutzt von `ImagePipeline`): Audius verteilt jedes Bild auf mehrere Server und nennt sie in der Antwort („mirrors“). Klang merkt sich diese Server zu jedem Bildpfad, auch bei gespeicherten Titeln.
-  - Antwortet der erste Server nicht innerhalb von 8 Sekunden oder liefert er kein Bild, lädt die Pipeline dieselbe Datei von bis zu drei Ersatz-Servern.
-  - Gestörte Server kommen fünf Minuten lang zuletzt an die Reihe.
+  - Liefert ein Server kein Bild, fragt die Pipeline sofort den nächsten. Antwortet er nicht innerhalb von 2,5 Sekunden, fragt sie parallel den nächsten; das erste gültige Bild gewinnt, die übrigen Anfragen werden abgebrochen. Höchstens vier Server je Bild, jede Anfrage nach 8 Sekunden ohne Daten abgebrochen.
+  - Gestörte oder überholte Server kommen fünf Minuten lang zuletzt an die Reihe.
 - **Platzhalter:** Solange ein Cover lädt, ist die Fläche grau mit Notensymbol. Künstler:innen ohne Foto zeigen ihre Initialen. Radiosender zeigen ihr Logo vor einer unscharfen Fassung desselben Logos.
 
 ## Wiedergabe
