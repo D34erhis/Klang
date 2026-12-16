@@ -17,6 +17,7 @@ struct WelcomeView: View {
 
     private let features: [Feature] = [
         Feature(symbol: "music.note.house.fill", title: "Freie Musik ohne Abo", text: "Hunderttausende Titel von Audius, Jamendo, dem Internet Archive und Openverse – kostenlos und legal."),
+        Feature(symbol: "music.quarternote.3", title: "Apple Music mit deinem Abo", text: "Alben großer Labels, z. B. alle Alben von Kanye West. Abgespielt über die Musik-App von Apple."),
         Feature(symbol: "dot.radiowaves.left.and.right", title: "Tausende Radiosender", text: "Live-Radio aus aller Welt und endlose Sender nach Genre und Stimmung."),
         Feature(symbol: "square.stack.fill", title: "Deine Mediathek", text: "Playlists, Lieblingssongs, automatische Mixe und eigene Musikdateien an einem Ort."),
         Feature(symbol: "arrow.down.circle.fill", title: "Offline hören", text: "Lade frei lizenzierte Titel herunter und höre sie ohne Internet."),
@@ -92,7 +93,7 @@ struct WelcomeView: View {
                         .background(.tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.pressable)
-                Text("Inhalte stammen von unabhängigen Künstler:innen und offenen Archiven. Lizenzen findest du bei jedem Titel.")
+                Text("Freie Inhalte stammen von unabhängigen Künstler:innen und offenen Archiven, Apple-Music-Titel laufen nur mit deinem eigenen Abo. Lizenzen findest du bei jedem Titel.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

@@ -21,13 +21,13 @@
 | Name „Music“ und Icon (Note auf Türkis-Blau; hell, dunkel, getönt) | ✅ eingebaut, Bundle-ID unverändert |
 | Cover-Ersatz-Server (Audius „mirrors“) | ✅ fertig, getestet |
 | KlangCore: Apple-Music-Katalog (iTunes-Suche, Diskografien, Anfrage-Budget, Mehrfach-Lookup) | ✅ fertig, getestet (auch live) |
-| App: Apple-Music-Wiedergabe über die Musik-App von Apple (eigenes Abo), Einstellungen | ⚠️ geschrieben, Build im Workflow, am Gerät offen (Simulator kann Apple Music nicht abspielen) |
-| App: Kanye-West-Alben einmalig in der Mediathek (16 Alben, ca. 250 Titel) | ✅ geschrieben, Abfrage live geprüft |
+| App: Apple-Music-Wiedergabe über die Musik-App von Apple (eigenes Abo), Einstellungen | ✅ kompiliert (Xcode 26.3), am Gerät offen (der Simulator kann Apple Music nicht abspielen) |
+| App: Kanye-West-Alben einmalig in der Mediathek (16 Alben, 245 Titel) | ✅ im Simulator geprüft: Mediathek zeigt die Alben, Albumseite mit Cover, Titeln und „Explicit“-Kennzeichnung |
 
 ## Tests
 
 ```
-KlangCore: 164 Tests, 0 Fehler (15 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
+KlangCore: 165 Tests, 0 Fehler (15 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
 Live-Tests (KLANG_LIVE_TESTS=1): 15 Tests, 0 Fehler
 ```
 

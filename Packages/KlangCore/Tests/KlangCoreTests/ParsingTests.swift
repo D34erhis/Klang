@@ -231,4 +231,15 @@ final class PersonalizationTests: XCTestCase {
         XCTAssertNotEqual(first.map(\.id), otherWeek.map(\.id))
         XCTAssertEqual(Set(first.map(\.id)).count, 20)
     }
+
+    func testFavoritesMixFillsUpWithLibrarySongs() {
+        let favorite = Track(source: .audius, sourceID: "fav", title: "Lieblingssong", artistName: "A")
+        let library = (0..<80).map { Track(source: .appleMusic, sourceID: "\($0)", title: "Song \($0)", artistName: "Kanye West") }
+        let mix = SmartMixBuilder.favoritesMix(favorites: [favorite], mostPlayed: [], library: library + [favorite], seed: "2026-51")
+        XCTAssertEqual(mix.count, 50)
+        XCTAssertTrue(mix.contains { $0.id == favorite.id }, "Lieblingssongs sind immer dabei")
+        XCTAssertEqual(Set(mix.map(\.id)).count, mix.count, "keine Doppelungen")
+        XCTAssertEqual(mix, SmartMixBuilder.favoritesMix(favorites: [favorite], mostPlayed: [], library: library + [favorite], seed: "2026-51"), "gleiche Woche, gleicher Mix")
+        XCTAssertTrue(SmartMixBuilder.favoritesMix(favorites: [], mostPlayed: [], library: [], seed: "2026-51").isEmpty)
+    }
 }

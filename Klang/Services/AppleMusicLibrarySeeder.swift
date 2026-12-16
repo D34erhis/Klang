@@ -7,7 +7,7 @@ import KlangCore
 /// über die Musik-App von Apple mit dem eigenen Abo.
 @MainActor
 enum AppleMusicLibrarySeeder {
-    struct Collection: Sendable {
+    struct Discography: Sendable {
         /// UserDefaults-Schlüssel: gesetzt, sobald die Alben einmal übernommen wurden.
         let doneKey: String
         /// Die Künstlerin/der Künstler, die/der zusätzlich gespeichert wird.
@@ -18,7 +18,7 @@ enum AppleMusicLibrarySeeder {
     }
 
     /// Kanye West – seit 2023 erscheinen neue Alben teils unter „Ye“.
-    static let kanyeWest = Collection(
+    nonisolated static let kanyeWest = Discography(
         doneKey: "seed.kanyeWest.v1",
         artistID: "2715720",
         artistName: "Kanye West",
@@ -30,7 +30,7 @@ enum AppleMusicLibrarySeeder {
     /// Übernimmt die Alben, falls das noch nicht geschehen ist. Ohne Netz oder bei Fehlern
     /// wird es beim nächsten Start erneut versucht.
     static func runIfNeeded(
-        _ collection: Collection = kanyeWest,
+        _ collection: Discography = kanyeWest,
         library: LibraryStore,
         settings: AppSettings,
         network: NetworkMonitor,
@@ -46,7 +46,7 @@ enum AppleMusicLibrarySeeder {
         do {
             let entries = try await loadAlbums(collection, catalog: catalog)
             guard !entries.isEmpty else { return }
-            var items: [(item: MusicItem, tracks: [Track])] = entries.map { (.album($0.album), $0.tracks) }
+            var items: [(item: MusicItem, tracks: [Track])] = entries.map { (item: MusicItem.album($0.album), tracks: $0.tracks) }
             let newest = entries.last?.album
             let artist = Artist(
                 source: .appleMusic,
@@ -55,7 +55,7 @@ enum AppleMusicLibrarySeeder {
                 artwork: newest?.artwork,
                 permalink: URL(string: "https://music.apple.com/\(catalog.appleMusic.country)/artist/\(collection.artistID)")
             )
-            items.append((.artist(artist), []))
+            items.append((item: MusicItem.artist(artist), tracks: []))
             let added = library.saveIfNeeded(items)
             defaults.set(true, forKey: collection.doneKey)
             let albumCount = items.prefix(entries.count).filter { added.contains($0.item.id) }.count
@@ -73,7 +73,7 @@ enum AppleMusicLibrarySeeder {
 
     /// Alle Studio- und Gemeinschaftsalben (Standardausgaben, ohne Singles, EPs und Live-Alben),
     /// samt Titeln, älteste zuerst.
-    static func loadAlbums(_ collection: Collection, catalog: MusicCatalog) async throws -> [AlbumDetail] {
+    static func loadAlbums(_ collection: Discography, catalog: MusicCatalog) async throws -> [AlbumDetail] {
         var albums: [Album] = []
         for id in [collection.artistID] + collection.aliasIDs {
             do {

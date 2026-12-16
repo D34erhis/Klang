@@ -8,6 +8,10 @@ import KlangCore
 ///
 /// Es wird kein Entwickler-Schlüssel gebraucht: Die Wiedergabe übernimmt die Musik-App von Apple,
 /// die App fragt nur nach der Berechtigung „Medien & Apple Music“.
+///
+/// Bewusst mit `SKCloudServiceController` (seit iOS 18 als veraltet markiert, funktioniert aber):
+/// Die Nachfolger in MusicKit (`MusicSubscription`, `MusicDataRequest`) brauchen den Dienst „MusicKit“
+/// in einem bezahlten Entwicklerkonto – den gibt es beim Signieren mit kostenloser Apple-ID nicht.
 @MainActor
 @Observable
 final class AppleMusicService {

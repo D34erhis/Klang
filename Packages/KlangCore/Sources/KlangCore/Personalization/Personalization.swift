@@ -150,9 +150,16 @@ public enum SmartMixBuilder {
     }
 
     /// Lieblingsmix: Favoriten + meistgespielte Titel, wöchentlich deterministisch gemischt.
-    public static func favoritesMix(favorites: [Track], mostPlayed: [Track], seed: String, limit: Int = 50) -> [Track] {
+    /// - Parameter library: Songs der Mediathek, die den Mix auffüllen, solange es zu wenige
+    ///   Lieblings- und meistgespielte Titel gibt.
+    public static func favoritesMix(favorites: [Track], mostPlayed: [Track], library: [Track] = [], seed: String, limit: Int = 50) -> [Track] {
         var generator = SeededRandomGenerator(seedString: "favorites-\(seed)")
-        let pool = (favorites + mostPlayed.prefix(30)).uniqued(by: \.id)
+        var pool = (favorites + mostPlayed.prefix(30)).uniqued(by: \.id)
+        if pool.count < limit, !library.isEmpty {
+            let known = Set(pool.map(\.id))
+            let fill = library.uniqued(by: \.id).filter { !known.contains($0.id) }.shuffled(using: &generator)
+            pool += fill.prefix(limit - pool.count)
+        }
         return Array(pool.shuffled(using: &generator).prefix(limit))
     }
 

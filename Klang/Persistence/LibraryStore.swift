@@ -654,9 +654,13 @@ final class LibraryStore {
         switch mix {
         case .favoritesMix:
             let mostPlayed = SmartMixBuilder.mostPlayed(events: listeningEvents(limit: 1500), limit: 40)
+            let favorites = favoriteTracks()
+            // Ohne genug Lieblingssongs füllen Songs aus der Mediathek den Mix auf.
+            let fill = favorites.count + mostPlayed.count < 50 ? libraryTracks() : []
             return SmartMixBuilder.favoritesMix(
-                favorites: favoriteTracks(),
+                favorites: favorites,
                 mostPlayed: mostPlayed,
+                library: fill,
                 seed: SmartMixBuilder.weekSeed()
             )
         case .rediscover:
