@@ -15,6 +15,8 @@ final class SystemMusicPlayerBridge {
         var storeID: String?
         /// Position in der Warteschlange der Musik-App.
         var index: Int?
+        /// Angezeigter Titel (erkennt Ersatzfassungen mit anderer Store-ID).
+        var title: String?
         var state: MPMusicPlaybackState
         var time: TimeInterval
         var duration: TimeInterval
@@ -69,6 +71,7 @@ final class SystemMusicPlayerBridge {
         return Snapshot(
             storeID: rawID.isEmpty || rawID == "0" ? nil : rawID,
             index: index == NSNotFound || index < 0 ? nil : index,
+            title: item?.title,
             state: player.playbackState,
             time: time.isFinite ? max(0, time) : 0,
             duration: duration.isFinite ? max(0, duration) : 0

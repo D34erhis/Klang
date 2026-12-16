@@ -1903,8 +1903,7 @@ final class PlaybackController {
     /// Position der Musik-App im Abschnitt (`nil`, wenn sie gerade etwas anderes spielt).
     private func systemPlayingIndex(in run: ExternalPlayerRun, snapshot: SystemMusicPlayerBridge.Snapshot? = nil) -> Int? {
         let snapshot = snapshot ?? systemPlayer.snapshot()
-        guard let storeID = snapshot.storeID else { return nil }
-        return run.indexOfPlaying(sourceID: storeID, reportedIndex: snapshot.index, expectedIndex: run.currentIndex)
+        return run.indexOfPlaying(sourceID: snapshot.storeID, title: snapshot.title, reportedIndex: snapshot.index, expectedIndex: run.currentIndex)
     }
 
     /// Übergibt den Abschnitt an die Musik-App. Hat sie ihn schon, genügt Weiter/Zurück bzw. Fortsetzen.

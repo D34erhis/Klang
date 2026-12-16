@@ -362,4 +362,18 @@ final class AppleMusicCatalogTests: XCTestCase {
         XCTAssertEqual(run.indexOfPlaying(sourceID: "3", reportedIndex: 0, expectedIndex: 0), 3)
         XCTAssertNil(run.indexOfPlaying(sourceID: "9", reportedIndex: 1, expectedIndex: 1))
     }
+
+    func testIndexOfPlayingAcceptsSubstituteVersionWithSameTitle() {
+        let titles = ["Dark Fantasy", "Runaway (feat. Pusha T)", "Lost in the World"]
+        let tracks = titles.enumerated().map { Track(source: .appleMusic, sourceID: "\($0.offset)", title: $0.element, artistName: "Kanye West") }
+        let run = ExternalPlayerRun(entries: tracks.map { QueueEntry(track: $0) }, currentIndex: 0)
+        // Andere Store-ID (Ersatzfassung), aber gleiche Position und gleicher Titel.
+        XCTAssertEqual(run.indexOfPlaying(sourceID: "999", title: "Runaway", reportedIndex: 1, expectedIndex: 0), 1)
+        XCTAssertEqual(run.indexOfPlaying(sourceID: nil, title: "DARK FANTASY", reportedIndex: 0, expectedIndex: 0), 0)
+        // Fremder Titel an derselben Position gehört nicht zum Abschnitt.
+        XCTAssertNil(run.indexOfPlaying(sourceID: "999", title: "Blinding Lights", reportedIndex: 1, expectedIndex: 0))
+        XCTAssertNil(run.indexOfPlaying(sourceID: "999", title: "Runaway", reportedIndex: nil, expectedIndex: 0))
+        XCTAssertNil(run.indexOfPlaying(sourceID: "999", title: "Lost", reportedIndex: 2, expectedIndex: 0), "nur ganze Wörter als Anfang")
+        XCTAssertFalse(ExternalPlayerRun.isSameTitle("Run", "Runaway"))
+    }
 }

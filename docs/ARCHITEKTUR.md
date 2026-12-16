@@ -73,7 +73,7 @@ Apple-Music-Titel spielt nicht Klang selbst, sondern die Musik-App von Apple mit
 - **Zugang** (`AppleMusicService`): Erlaubnis „Medien & Apple Music“ (`SKCloudServiceController.requestAuthorization`, Text in `NSAppleMusicUsageDescription`), Abo-Prüfung über `.musicCatalogPlayback` (10 min zwischengespeichert), Land des Kontos.
 - **Wiedergabe** (`SystemMusicPlayerBridge`, `PlaybackController`):
   - Klang übergibt `MPMusicPlayerController.systemMusicPlayer` per `MPMusicPlayerStoreQueueDescriptor` den zusammenhängenden Apple-Music-Abschnitt der eigenen Warteschlange (`ExternalPlayerRun`, bis 100 Titel davor und 150 danach). Die Musik-App spielt dann auch weiter, wenn Klang im Hintergrund ruht.
-  - Klang folgt der Musik-App über ihre Benachrichtigungen und, solange Klang aktiv ist, alle 0,5 s. Titelwechsel werden per Store-ID und Position erkannt und mit `PlaybackQueue.moveCurrent(toEntryID:)` übernommen.
+  - Klang folgt der Musik-App über ihre Benachrichtigungen und, solange Klang aktiv ist, alle 0,5 s. Titelwechsel werden per Store-ID und Position erkannt und mit `PlaybackQueue.moveCurrent(toEntryID:)` übernommen. Spielt die Musik-App eine Ersatzfassung mit anderer Store-ID, zählt die gemeldete Position, wenn der Titel passt (Zusätze wie „feat.“ oder „Remastered“ sind erlaubt).
   - Spielt die Musik-App etwas anderes, löst sich Klang und zeigt „pausiert“ an.
   - Vor/Zurück um einen Titel, Spulen, Pause und Wiederholen gehen direkt an die Musik-App. „Als Nächstes“ und „Zuletzt spielen“ werden per `prepend`/`append` ergänzt. Andere Änderungen übergeben den Abschnitt neu.
   - Der Schlaf-Timer setzt eine Endzeit in der Warteschlange der Musik-App, so greift er auch im Hintergrund.
@@ -179,7 +179,7 @@ TransferReport ──▶ Playlists anlegen/ergänzen, Favoriten, Mediathek, Beri
 
 ## Tests
 
-`Packages/KlangCore/Tests` enthält 165 Tests, davon 15 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
+`Packages/KlangCore/Tests` enthält 166 Tests, davon 15 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
 
 - das Decoding aller Provider anhand echter API-Antworten, samt Ersatz-Servern für Cover,
 - den Apple-Music-Katalog: Abbildung von Alben und Titeln, Diskografie ohne Gastauftritte und Doppelungen, Standardausgaben, Anfrage-Budget, mehrere Alben pro Anfrage, den Abschnitt für die Musik-App (Grenzen, „Als Nächstes“, Schlaf-Timer-Ende, doppelte Titel) und das Nachführen der Warteschlange,

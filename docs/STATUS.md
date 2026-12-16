@@ -27,7 +27,7 @@
 ## Tests
 
 ```
-KlangCore: 165 Tests, 0 Fehler (15 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
+KlangCore: 166 Tests, 0 Fehler (15 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
 Live-Tests (KLANG_LIVE_TESTS=1): 15 Tests, 0 Fehler
 ```
 

@@ -65,16 +65,45 @@ public struct ExternalPlayerRun: Equatable, Sendable {
     /// Findet den Eintrag, den der externe Player gerade spielt.
     /// - Parameters:
     ///   - sourceID: ID des Titels beim externen Player (bei Apple Music die Store-ID)
+    ///   - title: Titel, den der externe Player anzeigt (für Ersatzfassungen mit anderer ID)
     ///   - reportedIndex: Position, die der externe Player meldet (kann fehlen oder veraltet sein)
     ///   - expectedIndex: zuletzt bekannte Position (entscheidet, wenn ein Titel mehrfach vorkommt)
-    public func indexOfPlaying(sourceID: String, reportedIndex: Int?, expectedIndex: Int) -> Int? {
-        let matches = entries.indices.filter { entries[$0].track.sourceID == sourceID }
-        guard !matches.isEmpty else { return nil }
-        if let reportedIndex, matches.contains(reportedIndex) {
-            return reportedIndex
+    public func indexOfPlaying(sourceID: String?, title: String? = nil, reportedIndex: Int?, expectedIndex: Int) -> Int? {
+        if let sourceID {
+            let matches = entries.indices.filter { entries[$0].track.sourceID == sourceID }
+            if !matches.isEmpty {
+                if let reportedIndex, matches.contains(reportedIndex) {
+                    return reportedIndex
+                }
+                return matches.min { abs($0 - expectedIndex) < abs($1 - expectedIndex) }
+            }
         }
-        return matches.min { abs($0 - expectedIndex) < abs($1 - expectedIndex) }
+        // Spielt der Player eine Ersatzfassung mit anderer ID (z. B. Katalog eines anderen Landes),
+        // müssen Position und Titel zusammenpassen.
+        guard let reportedIndex, entries.indices.contains(reportedIndex), let title,
+              Self.isSameTitle(entries[reportedIndex].track.title, title)
+        else { return nil }
+        return reportedIndex
     }
+
+    /// Gleicher Titel, auch wenn eine Fassung Zusätze trägt („Runaway“ und „Runaway (feat. Pusha T)“).
+    /// Andere Wörter danach („Lost“ und „Lost in the World“) zählen nicht als gleicher Titel.
+    static func isSameTitle(_ lhs: String, _ rhs: String) -> Bool {
+        let left = lhs.searchTokens
+        let right = rhs.searchTokens
+        guard !left.isEmpty, !right.isEmpty else { return false }
+        if left == right { return true }
+        let shorter = left.count <= right.count ? left : right
+        let longer = left.count <= right.count ? right : left
+        guard Array(longer.prefix(shorter.count)) == shorter, let next = longer.dropFirst(shorter.count).first else { return false }
+        return versionMarkers.contains(next)
+    }
+
+    /// Wörter, mit denen Zusätze einer Fassung beginnen.
+    private static let versionMarkers: Set<String> = [
+        "feat", "ft", "featuring", "with", "prod", "remaster", "remastered", "explicit", "clean",
+        "edit", "version", "radio", "album", "single", "bonus", "deluxe", "live", "mono", "stereo", "remix", "mix"
+    ]
 }
 
 extension PlaybackQueue {
