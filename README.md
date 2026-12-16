@@ -4,7 +4,7 @@ Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eig
 
 Auf dem iPhone heißt die App **Music**. Ihr Icon ist eine weiße Note auf einem Verlauf von Türkis zu Blau, mit eigenen Fassungen für den dunklen und den getönten Home-Bildschirm. Projekt, Code und Bundle-ID (`de.klang.app`) heißen weiter Klang, damit Updates die vorhandene Installation samt Mediathek ersetzen.
 
-> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Den Build prüft der GitHub-Workflow bei jeder Änderung, den Simulator-Start samt Screenshots aller Tabs auf Wunsch. Der Kern (`KlangCore`) hat 167 Tests, davon 15 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth, Übergänge und die Wiedergabe über Apple Music, siehe [docs/STATUS.md](docs/STATUS.md).
+> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Das prüft der GitHub-Workflow bei jeder Änderung, samt Screenshots aller Tabs. Der Kern (`KlangCore`) hat 167 Tests, davon 15 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth, Übergänge und die Wiedergabe über Apple Music, siehe [docs/STATUS.md](docs/STATUS.md).
 
 ## Funktionen
 
@@ -104,9 +104,10 @@ Playlists werden als eigene Playlists angelegt, Lieblingssongs als Favoriten mar
 1. Das Projekt in ein eigenes GitHub-Repository hochladen.
 2. Der Workflow [`.github/workflows/ios-build.yml`](.github/workflows/ios-build.yml) startet bei jedem Push:
    - Er führt die Tests auf Linux aus.
-   - Er erzeugt auf einem macOS-Runner eine **unsignierte IPA** (`Music-unsigniert-ipa`), etwa 6 Minuten.
+   - Er erzeugt auf einem macOS-Runner eine **unsignierte IPA** (`Music-unsigniert-ipa`), etwa 8 Minuten nach dem Push.
+   - Parallel dazu startet er die App in einem **iPhone-15-Simulator** (rund 30 Minuten). Als Artefakt `simulator-screenshots` liegen Screenshots der Einführung, aller Tabs, einer Genre-Seite, eines Apple-Music-Albums, des Players und des Home-Bildschirms mit dem Icon bei, hell und dunkel. Bei einem privaten Repo läuft dieser Teil nur, wenn du den Workflow von Hand mit dem Haken **simulator** startest.
 
-   Von Hand startest du ihn unter *Actions › iOS-Build › Run workflow*. Dort wählst du den Runner (Intel oder Apple Silicon, falls einer ausgelastet ist). Mit dem Haken **simulator** baut er die App zusätzlich für den **iPhone-15-Simulator** und startet sie dort, rund 30 Minuten länger. Als Artefakt `simulator-screenshots` liegen dann Screenshots der Einführung, aller Tabs, einer Genre-Seite, eines Apple-Music-Albums, des Players und des Home-Bildschirms mit dem Icon bei, hell und dunkel.
+   Von Hand startest du ihn unter *Actions › iOS-Build › Run workflow*. Dort wählst du auch den Runner (Intel oder Apple Silicon, falls einer ausgelastet ist).
 
    Reine Text-Änderungen (`*.md`, `docs/`) lösen keinen Build aus.
 

@@ -17,7 +17,7 @@
 | App: Übertragungs-Oberfläche (Spotify, YouTube Music, SoundCloud, Dateien) | ✅ kompiliert |
 | App: Überblenden & AutoMix (zwei Decks, Profil-Cache, Einstellungen, Schalter, Anzeige) | ✅ kompiliert, am Gerät offen |
 | Build mit Xcode, Start im iPhone-15-Simulator | ✅ Xcode 26.3 (iOS-26.2-SDK): 0 Fehler, App startet ohne Absturz. Letzter Lauf 16.12.2026: Home-Bildschirm zeigt „Music“ mit dem neuen Icon, Cover laden vollständig |
-| GitHub-Actions-Workflow (Tests, unsignierte IPA; Simulator-Start mit Screenshots auf Wunsch) | ⚠️ Tests und Simulator ✅ (Lauf 49855142432). Der IPA-Job wurde am 16.12.2026 von GitHub nicht gestartet: Das kostenlose Actions-Kontingent ist aufgebraucht, siehe unten |
+| GitHub-Actions-Workflow (Tests, unsignierte IPA, parallel Simulator-Start mit Screenshots) | ✅ Repo seit 16.12.2026 öffentlich, Builds damit kostenlos. IPA mit Apple Music und Kanye-Alben: Lauf 49873477396 (Tests und IPA erfolgreich) |
 | Name „Music“ und Icon (Note auf Türkis-Blau; hell, dunkel, getönt) | ✅ eingebaut, Bundle-ID unverändert |
 | Cover-Ersatz-Server (Audius „mirrors“) | ✅ fertig, getestet |
 | KlangCore: Apple-Music-Katalog (iTunes-Suche, Diskografien, Anfrage-Budget, Mehrfach-Lookup) | ✅ fertig, getestet (auch live) |
@@ -40,15 +40,14 @@ Entwickelt wurde in einem Linux-Container ohne Mac. Gebaut und gestartet wird di
 - **Build:** Xcode 26.3 mit dem iOS-26.2-SDK baut die App ohne Fehler. Das Log liegt im Artefakt `simulator-screenshots` (`build/xcodebuild.log`).
   - Der erste Build zeigte genau einen Fehler: Für `AVRoutePickerView` fehlte `import AVKit`. Der Fehler ist behoben.
   - Die einzige Swift-Warnung (eine Variable, die in einer nebenläufigen `refreshable`-Closure eingefangen wurde) ist ebenfalls behoben.
-- **Simulator:** Die App startet im iPhone-15-Simulator und läuft ohne Absturz (zuletzt Lauf 49855142432). Mit „simulator“ macht der Workflow Screenshots der Einführung und aller fünf Tabs (hell, dazu dunkel für „Jetzt hören“ und „Radio“). Er prüft nach jedem Start, ob die App noch läuft.
+- **Simulator:** Die App startet im iPhone-15-Simulator und läuft ohne Absturz (zuletzt Lauf 49855142432). Der Workflow macht Screenshots der Einführung und aller fünf Tabs (hell, dazu dunkel für „Jetzt hören“ und „Radio“). Er prüft nach jedem Start, ob die App noch läuft.
   - Die Einführung überspringt er mit dem Startargument `-settings.didShowWelcome YES`.
   - Den Tab wählt er mit `-klang.startTab <tab>`. Dieses Argument gilt nur in Debug-Builds.
 - **IPA:** Der Workflow erzeugt eine unsignierte IPA (iOS 18 oder neuer, Hintergrund-Audio aktiv). Installiert wird sie mit Sideloadly oder AltStore, siehe README.
-  - **16.12.2026:** Für den Stand mit Apple Music und den Kanye-West-Alben (Commit `7fd7584`) gibt es noch keine IPA. GitHub hat den IPA-Job nicht gestartet, mit dem Hinweis: „The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings“.
-  - Ursache laut GitHub-Dokumentation (Stand 16.12.2026): GitHub Free enthält für private Repos Rechenzeit im Wert von 12 US-Dollar im Monat. Ein macOS-Runner kostet 0,062 US-Dollar pro Minute, das sind etwa 190 macOS-Minuten. Ohne hinterlegte Zahlungsmethode blockiert GitHub weitere Jobs, bis das Kontingent zu Beginn des nächsten Abrechnungszeitraums zurückgesetzt wird. Ein voller Lauf mit Simulator dauerte 32 bis 41 macOS-Minuten, die IPA allein etwa 6.
-  - Wege: auf das Zurücksetzen warten (Datum unter GitHub › Settings › Billing), das Repo öffentlich machen (Standard-Runner sind dort laut GitHub kostenlos und unbegrenzt, auch macOS; im Repo liegen keine Schlüssel und keine persönlichen Daten, alle Commits sind von „Claude“) oder eine Zahlungsmethode mit Budget hinterlegen (etwa 0,40 US-Dollar je IPA-Lauf). Danach den Workflow starten: Actions › iOS-Build › Run workflow.
-  - Die letzte vorhandene IPA stammt aus Lauf 49798355433 (vor Apple Music).
-  - Seit 16.12.2026 baut der Workflow bei jedem Push nur noch Tests und IPA. Den Simulator-Start mit Screenshots gibt es beim Start von Hand mit dem Haken „simulator“ (`gh workflow run ios-build.yml -f simulator=true`).
+  - **16.12.2026, Kontingent aufgebraucht:** Am Nachmittag startete GitHub keine Jobs mehr: „The job was not started because recent account payments have failed or your spending limit needs to be increased.“ Laut GitHub-Dokumentation enthält GitHub Free für private Repos Rechenzeit im Wert von 12 US-Dollar im Monat. Bei 0,062 US-Dollar pro macOS-Minute sind das etwa 190 macOS-Minuten, und ein voller Lauf mit Simulator dauerte 32 bis 41 Minuten.
+  - **Gelöst:** Seit 16.12.2026, 19:34 Uhr ist das Repo öffentlich. Standard-Runner sind dort kostenlos und unbegrenzt, auch macOS. Im Repo liegen keine Schlüssel und keine persönlichen Daten, alle Commits sind von „Claude“. Lauf 49873477396 hat danach die IPA mit Apple Music und den Kanye-West-Alben gebaut (Anzeigename „Music“, iOS 18 oder neuer, `NSAppleMusicUsageDescription` gesetzt).
+  - Der IPA-Job wartet nicht mehr auf den Simulator: Die IPA ist etwa 8 Minuten nach dem Push fertig, die Screenshots rund 30 Minuten danach.
+  - Wird das Repo wieder privat, läuft bei jedem Push nur noch Tests und IPA (etwa 6 macOS-Minuten). Den Simulator-Start gibt es dann nur von Hand mit dem Haken „simulator“ (`gh workflow run ios-build.yml -f simulator=true`).
 - **Runner-Engpässe:** Die macOS-Runner von GitHub waren am 15.12.2026 mehrfach ausgelastet. Jobs wurden nach 15 Minuten ohne Runner abgebrochen („not acquired by Runner of type hosted“). Der Workflow nutzt deshalb standardmäßig Intel-Macs (`macos-15-intel`). Beim manuellen Start lässt sich `macos-latest` wählen.
 - **Am echten iPhone** lassen sich nur dort prüfen:
   - Ton und Hintergrundwiedergabe,

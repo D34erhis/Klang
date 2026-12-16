@@ -2,9 +2,10 @@ name: iOS-Build
 
 # Testet KlangCore auf Linux und erzeugt auf einem macOS-Runner eine unsignierte IPA,
 # die z. B. mit Sideloadly oder AltStore mit einer eigenen Apple-ID signiert werden kann.
-# Den Start im iPhone-15-Simulator (Screenshots hell/dunkel als Artefakt) gibt es beim
-# Start von Hand mit „simulator“: Er braucht rund 30 macOS-Minuten, die IPA allein etwa 6.
-# Bei privaten Repos ist das Gratis-Kontingent sonst nach wenigen Läufen aufgebraucht.
+# Parallel dazu startet die App im iPhone-15-Simulator (Screenshots hell/dunkel als Artefakt).
+# Der Simulator-Lauf braucht rund 30 macOS-Minuten, die IPA allein etwa 6. In öffentlichen
+# Repos ist beides kostenlos; in privaten läuft der Simulator nur beim Start von Hand mit
+# „simulator“, sonst ist das Gratis-Kontingent nach wenigen Läufen aufgebraucht.
 
 on:
   push:
@@ -16,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       simulator:
-        description: 'Auch im iPhone-15-Simulator starten und Screenshots aufnehmen (ca. 30 Minuten länger)'
+        description: 'Im iPhone-15-Simulator starten und Screenshots aufnehmen (nur für private Repos nötig, öffentliche testen immer)'
         type: boolean
         default: false
       runner:
@@ -50,8 +51,8 @@ jobs:
 
   simulator:
     name: App bauen und im iPhone-15-Simulator starten
-    # Nur beim Start von Hand mit „simulator“ (teuer, siehe oben).
-    if: ${{ inputs.simulator == true }}
+    # Öffentliche Repos immer, private nur beim Start von Hand mit „simulator“ (siehe oben).
+    if: ${{ inputs.simulator == true || github.event.repository.private == false }}
     # Standard: Intel-Mac. Bei Engpässen lässt sich der Lauf von Hand
     # (workflow_dispatch) auf Apple Silicon (macos-latest) starten.
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
@@ -204,10 +205,9 @@ jobs:
   ipa:
     name: Unsignierte IPA erzeugen
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
-    # Erst wenn die Tests bestanden sind und die App im Simulator nicht abgestürzt ist
-    # (ein übersprungener Simulator-Lauf zählt nicht als Fehler).
-    needs: [core-tests, simulator]
-    if: ${{ !cancelled() && needs.core-tests.result == 'success' && needs.simulator.result != 'failure' }}
+    # Erst wenn die Tests bestanden sind; läuft parallel zum Simulator, damit die IPA
+    # nicht 30 Minuten auf die Screenshots wartet.
+    needs: core-tests
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
