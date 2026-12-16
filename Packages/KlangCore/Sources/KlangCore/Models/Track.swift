@@ -101,6 +101,14 @@ public struct Track: Identifiable, Codable, Hashable, Sendable {
 
     public var isLocal: Bool { source == .local }
 
+    /// Titel aus dem Apple-Music-Katalog (abgespielt von der Musik-App über das eigene Abo).
+    public var isAppleMusic: Bool { source == .appleMusic }
+
+    /// Kann der Titel grundsätzlich abgespielt werden (Stream, Datei oder Apple Music)?
+    public var hasPlaybackSource: Bool {
+        streamURL != nil || isLocal || localFileName != nil || isAppleMusic
+    }
+
     /// „Künstler – Album“ bzw. nur der Künstler.
     public var subtitle: String {
         if let albumTitle, !albumTitle.isEmpty, albumTitle != title {

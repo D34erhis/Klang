@@ -28,6 +28,30 @@ final class LiveAPITests: XCTestCase {
         XCTAssertGreaterThan(data.count, 100, file: file, line: line)
     }
 
+    /// Apple-Music-Katalog über die iTunes-Suche: Kanye West mit allen Studioalben.
+    func testAppleMusicCatalogFindsKanyeWestAlbums() async throws {
+        let options = SearchOptions(sources: [.appleMusic], category: .all, sort: .relevance)
+        let results = await catalog.search("Kanye West", options: options)
+        XCTAssertTrue(results.failedSources.isEmpty, "Fehler: \(results.failedSources)")
+        let artist = try XCTUnwrap(results.artists.first { $0.sourceID == "2715720" })
+        XCTAssertNotNil(artist.artwork, "Künstlerbild aus den gefundenen Alben")
+        XCTAssertFalse(results.tracks.isEmpty)
+        XCTAssertTrue(results.tracks.allSatisfy { $0.isAppleMusic && $0.streamURL == nil })
+
+        let detail = try await catalog.artistDetail(for: artist)
+        let titles = Set(detail.albums.filter { $0.kind == .album }.map { $0.title.lowercased() })
+        for expected in ["my beautiful dark twisted fantasy", "yeezus", "graduation", "the life of pablo", "donda", "watch the throne"] {
+            XCTAssertTrue(titles.contains(expected), "\(expected) fehlt in \(titles.sorted())")
+        }
+        XCTAssertFalse(detail.topTracks.isEmpty)
+
+        let mbdtf = try XCTUnwrap(detail.albums.first { $0.title == "My Beautiful Dark Twisted Fantasy" })
+        let album = try await catalog.albumDetail(for: mbdtf)
+        XCTAssertGreaterThanOrEqual(album.tracks.count, 13)
+        XCTAssertEqual(album.tracks.first?.title, "Dark Fantasy")
+        XCTAssertTrue(album.tracks.allSatisfy { Int($0.sourceID) != nil }, "Store-IDs für die Musik-App")
+    }
+
     func testAudiusTrendingSearchAndStream() async throws {
         let trending = try await catalog.trendingTracks(limit: 10)
         XCTAssertGreaterThanOrEqual(trending.count, 5)

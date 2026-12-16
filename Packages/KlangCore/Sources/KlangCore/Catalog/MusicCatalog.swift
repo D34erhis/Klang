@@ -36,6 +36,8 @@ public final class MusicCatalog: Sendable {
     public let openverse: OpenverseClient
     public let jamendo: JamendoClient
     public let radio: RadioBrowserClient
+    /// Apple-Music-Katalog (nur Metadaten; Wiedergabe über das eigene Abo).
+    public let appleMusic: AppleMusicCatalogClient
 
     private let trackCache = ExpiringCache<String, [Track]>(lifetime: 10 * 60)
     private let albumCache = ExpiringCache<String, [Album]>(lifetime: 30 * 60)
@@ -45,13 +47,27 @@ public final class MusicCatalog: Sendable {
     private let playlistDetailCache = ExpiringCache<String, PlaylistDetail>(lifetime: 10 * 60, maxEntries: 60)
     private let artistDetailCache = ExpiringCache<String, ArtistDetail>(lifetime: 15 * 60, maxEntries: 60)
     private let genreCache = ExpiringCache<String, GenreContent>(lifetime: 15 * 60, maxEntries: 40)
+    /// Apple-Music-Suchergebnisse: die iTunes-API erlaubt nur wenige Abfragen pro Minute.
+    private let appleSearchCache = ExpiringCache<String, AppleSearchResult>(lifetime: 15 * 60, maxEntries: 80)
+    private let appleAlbumListCache = ExpiringCache<String, [Album]>(lifetime: 60 * 60, maxEntries: 40)
 
-    public init(http: HTTPClient = HTTPClient(), jamendoClientID: @escaping @Sendable () -> String? = { nil }) {
+    private struct AppleSearchResult: Sendable {
+        var tracks: [Track] = []
+        var albums: [Album] = []
+        var artists: [Artist] = []
+    }
+
+    public init(
+        http: HTTPClient = HTTPClient(),
+        jamendoClientID: @escaping @Sendable () -> String? = { nil },
+        appleMusicStorefront: @escaping @Sendable () -> String? = { nil }
+    ) {
         audius = AudiusClient(http: http)
         archive = InternetArchiveClient(http: http)
         openverse = OpenverseClient(http: http)
         jamendo = JamendoClient(http: http, clientIDProvider: jamendoClientID)
         radio = RadioBrowserClient(http: http)
+        appleMusic = AppleMusicCatalogClient(http: http, storefront: appleMusicStorefront)
     }
 
     public var isJamendoConfigured: Bool { jamendo.isConfigured }
@@ -65,6 +81,8 @@ public final class MusicCatalog: Sendable {
         await playlistDetailCache.removeAll()
         await artistDetailCache.removeAll()
         await genreCache.removeAll()
+        await appleSearchCache.removeAll()
+        await appleAlbumListCache.removeAll()
     }
 
     /// Zerlegt eine globale ID („audius:abc“) in Quelle und Quell-ID.
@@ -153,22 +171,28 @@ public final class MusicCatalog: Sendable {
         async let radioStations = attempt(.radioBrowser, enabled: stations && sources.contains(.radioBrowser), empty: [RadioStation]()) {
             try await self.radio.searchStations(name: query, order: .clickCount, limit: 15)
         }
+        let appleOn = sources.contains(.appleMusic) && (songs || albums || artists)
+        async let appleResults = attempt(.appleMusic, enabled: appleOn, empty: AppleSearchResult(), timeout: 12) {
+            try await self.searchAppleMusic(query: query, songs: songs, albums: albums, artists: artists, songLimit: trackLimit)
+        }
 
         let outcomes = await (
             audiusTracks, audiusArtists, audiusPlaylists, audiusAlbums,
             openverseTracks, jamendoTracks, jamendoAlbums, jamendoArtists, jamendoPlaylists,
             archiveAlbums, radioStations
         )
+        let apple = await appleResults
 
         let failed: [MusicSource?] = [
             outcomes.0.failed, outcomes.1.failed, outcomes.2.failed, outcomes.3.failed,
             outcomes.4.failed, outcomes.5.failed, outcomes.6.failed, outcomes.7.failed, outcomes.8.failed,
-            outcomes.9.failed, outcomes.10.failed
+            outcomes.9.failed, outcomes.10.failed, apple.failed
         ]
 
-        let rankedTracks = SearchRanker.sortTracks(outcomes.0.value + outcomes.5.value + outcomes.4.value, query: query, order: options.sort)
-        let rankedArtists = SearchRanker.sortArtists(outcomes.1.value + outcomes.7.value, query: query, order: options.sort)
-        let rankedAlbums = SearchRanker.sortAlbums(outcomes.3.value + outcomes.6.value + outcomes.9.value, query: query, order: options.sort)
+        // Apple Music zuerst: bei gleichen Titeln aus mehreren Quellen gewinnt die offizielle Fassung.
+        let rankedTracks = SearchRanker.sortTracks(apple.value.tracks + outcomes.0.value + outcomes.5.value + outcomes.4.value, query: query, order: options.sort)
+        let rankedArtists = SearchRanker.sortArtists(apple.value.artists + outcomes.1.value + outcomes.7.value, query: query, order: options.sort)
+        let rankedAlbums = SearchRanker.sortAlbums(apple.value.albums + outcomes.3.value + outcomes.6.value + outcomes.9.value, query: query, order: options.sort)
         let rankedPlaylists = SearchRanker.sortPlaylists(outcomes.2.value + outcomes.8.value, query: query, order: options.sort)
         let rankedStations = SearchRanker.sortStations(outcomes.10.value, query: query, order: options.sort)
         let genres = options.category == .all ? SearchRanker.matchingGenres(query) : []
@@ -195,6 +219,37 @@ public final class MusicCatalog: Sendable {
             genres: genres,
             failedSources: Array(Set(failed.compactMap { $0 })).sorted { $0.rawValue < $1.rawValue }
         )
+    }
+
+    /// Sucht bei Apple Music (Songs, Alben, Künstler:innen) und merkt sich vollständige Ergebnisse.
+    private func searchAppleMusic(query: String, songs: Bool, albums: Bool, artists: Bool, songLimit: Int) async throws -> AppleSearchResult {
+        let key = "\(appleMusic.country)|\(query.normalizedForSearch)|\(songs)|\(albums)|\(artists)|\(songLimit)"
+        if let cached = await appleSearchCache.value(for: key) {
+            return cached
+        }
+        async let tracks = attempt(.appleMusic, enabled: songs, empty: [Track]()) {
+            try await self.appleMusic.searchSongs(query: query, limit: songLimit)
+        }
+        async let foundAlbums = attempt(.appleMusic, enabled: albums, empty: [Album]()) {
+            try await self.appleMusic.searchAlbums(query: query, limit: 15)
+        }
+        async let foundArtists = attempt(.appleMusic, enabled: artists, empty: [Artist]()) {
+            try await self.appleMusic.searchArtists(query: query, limit: 8)
+        }
+        let (trackOutcome, albumOutcome, artistOutcome) = await (tracks, foundAlbums, foundArtists)
+        let failures = [trackOutcome.failed, albumOutcome.failed, artistOutcome.failed].compactMap { $0 }
+        let result = AppleSearchResult(
+            tracks: trackOutcome.value,
+            albums: albumOutcome.value,
+            artists: AppleMusicCatalogClient.attachingArtwork(to: artistOutcome.value, albums: albumOutcome.value, tracks: trackOutcome.value)
+        )
+        if failures.isEmpty {
+            await appleSearchCache.insert(result, for: key)
+        } else if result.tracks.isEmpty && result.albums.isEmpty && result.artists.isEmpty {
+            // Nichts gefunden und mindestens eine Abfrage gescheitert (offline, Limit erreicht …).
+            throw KlangError.network("Apple Music ist gerade nicht erreichbar.")
+        }
+        return result
     }
 
     /// Kandidaten für den Abgleich einer übernommenen Mediathek: schlanke Titelsuche über
@@ -272,9 +327,23 @@ public final class MusicCatalog: Sendable {
                 return try await self.archive.albumDetail(identifier: album.sourceID)
             case .jamendo:
                 return try await self.jamendo.albumDetail(id: album.sourceID)
+            case .appleMusic:
+                var detail = try await self.appleMusic.albumDetail(id: album.sourceID)
+                if let artistID = (detail.album.artistID ?? album.artistID).flatMap(MusicCatalog.parseID)?.sourceID {
+                    let more = (try? await self.appleMusicAlbums(artistID: artistID)) ?? []
+                    detail.moreByArtist = more.filter { $0.id != detail.album.id && $0.kind != .single }
+                }
+                return detail
             default:
                 throw KlangError.unsupported
             }
+        }
+    }
+
+    /// Diskografie bei Apple Music (eine Stunde zwischengespeichert).
+    public func appleMusicAlbums(artistID: String) async throws -> [Album] {
+        try await appleAlbumListCache.value(for: "\(appleMusic.country)|\(artistID)") {
+            try await self.appleMusic.artistAlbums(id: artistID)
         }
     }
 
@@ -323,6 +392,10 @@ public final class MusicCatalog: Sendable {
                 )
             case .jamendo:
                 return try await self.jamendo.artistDetail(id: artist.sourceID)
+            case .appleMusic:
+                let detail = try await self.appleMusic.artistDetail(id: artist.sourceID, fallback: artist)
+                await self.appleAlbumListCache.insert(detail.albums, for: "\(self.appleMusic.country)|\(artist.sourceID)")
+                return detail
             default:
                 throw KlangError.unsupported
             }
@@ -343,7 +416,7 @@ public final class MusicCatalog: Sendable {
     public func canOpen(id: String?) -> Bool {
         guard let id, let parsed = Self.parseID(id) else { return false }
         switch parsed.source {
-        case .audius, .internetArchive: return true
+        case .audius, .internetArchive, .appleMusic: return true
         case .jamendo: return jamendo.isConfigured
         default: return false
         }
@@ -519,6 +592,21 @@ public final class MusicCatalog: Sendable {
             pools.append(await resultOrDefault([Track]()) {
                 try await self.trendingTracks(genre: audiusGenre, time: timeRange, limit: 30)
             })
+        case .appleMusic:
+            // Apple Music hat keine öffentliche „Ähnliche Titel“-Abfrage: beliebte Songs der Künstlerin/des Künstlers.
+            // Ohne Rückfall auf andere Quellen, damit der Sender im Apple-Music-Katalog bleibt.
+            if let artistSourceID = track.artistID.flatMap(Self.parseID)?.sourceID {
+                let songs = await resultOrDefault([Track]()) {
+                    try await self.appleMusic.artistTopSongs(id: artistSourceID, limit: 30)
+                }
+                return Array(
+                    songs.shuffled()
+                        .filter { $0.id != track.id && !excluded.contains($0.id) }
+                        .uniqued(by: \.deduplicationKey)
+                        .prefix(limit)
+                )
+            }
+            return []
         case .internetArchive, .local, .radioBrowser:
             pools.append(await resultOrDefault([Track]()) {
                 try await self.trendingTracks(genre: audiusGenre, time: timeRange, limit: 50)
@@ -555,6 +643,9 @@ public final class MusicCatalog: Sendable {
             tracks = try await moodTracks(mood, limit: 80).shuffled()
         case .track(let track):
             tracks = await similarTracks(to: track, excluding: excluded, limit: 30)
+        case .artist(let artist) where artist.source == .appleMusic:
+            let songs = try await appleMusic.artistTopSongs(id: artist.sourceID, limit: 40)
+            tracks = songs.shuffled()
         case .artist(let artist):
             let detail = try? await artistDetail(for: artist)
             var pools: [[Track]] = [detail?.topTracks.shuffled() ?? []]

@@ -148,13 +148,19 @@ public enum SearchRanker {
         return min(log10(Double(count) + 1) / 7, 1)
     }
 
+    /// Offizieller Katalog (Apple Music) leicht bevorzugen: dort gibt es keine Abrufzahlen,
+    /// und Treffer zu bekannten Künstler:innen sollen nicht hinter Fan-Uploads landen.
+    public static func sourceBoost(_ source: MusicSource) -> Double {
+        source == .appleMusic ? 0.12 : 0
+    }
+
     public static func score(_ track: Track, query: String) -> Double {
         let title = TextSimilarity.relevance(query: query, candidate: track.title.normalizedForSearch)
         let artist = TextSimilarity.relevance(query: query, candidate: track.artistName.normalizedForSearch)
         let combined = TextSimilarity.relevance(query: query, candidate: "\(track.artistName) \(track.title)".normalizedForSearch)
         let album = TextSimilarity.relevance(query: query, candidate: (track.albumTitle ?? "").normalizedForSearch)
         let text = max(title, artist * 0.92, combined * 0.95, album * 0.6)
-        return text * 0.78 + popularity(track.playCount) * 0.22
+        return text * 0.78 + popularity(track.playCount) * 0.22 + sourceBoost(track.source)
     }
 
     public static func score(_ artist: Artist, query: String) -> Double {
@@ -163,7 +169,7 @@ public enum SearchRanker {
             TextSimilarity.relevance(query: query, candidate: (artist.handle ?? "").normalizedForSearch) * 0.9
         )
         let verifiedBoost = artist.isVerified ? 0.05 : 0
-        return text * 0.75 + popularity(artist.followerCount.map { $0 * 20 }) * 0.2 + verifiedBoost
+        return text * 0.75 + popularity(artist.followerCount.map { $0 * 20 }) * 0.2 + verifiedBoost + sourceBoost(artist.source)
     }
 
     public static func score(_ album: Album, query: String) -> Double {
@@ -171,7 +177,7 @@ public enum SearchRanker {
             TextSimilarity.relevance(query: query, candidate: album.title.normalizedForSearch),
             TextSimilarity.relevance(query: query, candidate: album.artistName.normalizedForSearch) * 0.85
         )
-        return text * 0.8 + popularity(album.playCount) * 0.2
+        return text * 0.8 + popularity(album.playCount) * 0.2 + sourceBoost(album.source)
     }
 
     public static func score(_ playlist: Playlist, query: String) -> Double {
