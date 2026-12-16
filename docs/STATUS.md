@@ -17,7 +17,7 @@
 | App: Übertragungs-Oberfläche (Spotify, YouTube Music, SoundCloud, Dateien) | ✅ kompiliert |
 | App: Überblenden & AutoMix (zwei Decks, Profil-Cache, Einstellungen, Schalter, Anzeige) | ✅ kompiliert, am Gerät offen |
 | Build mit Xcode, Start im iPhone-15-Simulator | ✅ Xcode 26.3 (iOS-26.2-SDK): 0 Fehler, App startet ohne Absturz. Letzter Lauf 16.12.2026: Home-Bildschirm zeigt „Music“ mit dem neuen Icon, Cover laden vollständig |
-| GitHub-Actions-Workflow (Tests, unsignierte IPA, parallel Simulator-Start mit Screenshots) | ✅ Repo seit 16.12.2026 öffentlich, Builds damit kostenlos. IPA mit Apple Music und Kanye-Alben: Lauf 49873477396 (Tests und IPA erfolgreich) |
+| GitHub-Actions-Workflow (Tests, unsignierte IPA, parallel Simulator-Start mit Screenshots) | ✅ Repo seit 16.12.2026 öffentlich, Builds damit kostenlos. IPA mit Apple Music und Kanye-Alben: Lauf 49873477396. Erster Push-Lauf mit parallelem Simulator: Lauf 49875146382 (Tests, Simulator und IPA erfolgreich; IPA nach 9 Minuten fertig) |
 | Name „Music“ und Icon (Note auf Türkis-Blau; hell, dunkel, getönt) | ✅ eingebaut, Bundle-ID unverändert |
 | Cover-Ersatz-Server (Audius „mirrors“) | ✅ fertig, getestet |
 | KlangCore: Apple-Music-Katalog (iTunes-Suche, Diskografien, Anfrage-Budget, Mehrfach-Lookup) | ✅ fertig, getestet (auch live) |
@@ -40,7 +40,7 @@ Entwickelt wurde in einem Linux-Container ohne Mac. Gebaut und gestartet wird di
 - **Build:** Xcode 26.3 mit dem iOS-26.2-SDK baut die App ohne Fehler. Das Log liegt im Artefakt `simulator-screenshots` (`build/xcodebuild.log`).
   - Der erste Build zeigte genau einen Fehler: Für `AVRoutePickerView` fehlte `import AVKit`. Der Fehler ist behoben.
   - Die einzige Swift-Warnung (eine Variable, die in einer nebenläufigen `refreshable`-Closure eingefangen wurde) ist ebenfalls behoben.
-- **Simulator:** Die App startet im iPhone-15-Simulator und läuft ohne Absturz (zuletzt Lauf 49855142432). Der Workflow macht Screenshots der Einführung und aller fünf Tabs (hell, dazu dunkel für „Jetzt hören“ und „Radio“). Er prüft nach jedem Start, ob die App noch läuft.
+- **Simulator:** Die App startet im iPhone-15-Simulator und läuft ohne Absturz (zuletzt Lauf 49875146382, Commit `4f24c7a`: 0 Compile-Fehler, Lieblingsmix „Mit Kanye West, KIDS SEE GHOSTS und Ye“, Albumseite, Player spielt). Der Workflow macht Screenshots der Einführung und aller fünf Tabs (hell, dazu dunkel für „Jetzt hören“ und „Radio“). Er prüft nach jedem Start, ob die App noch läuft.
   - Die Einführung überspringt er mit dem Startargument `-settings.didShowWelcome YES`.
   - Den Tab wählt er mit `-klang.startTab <tab>`. Dieses Argument gilt nur in Debug-Builds.
 - **IPA:** Der Workflow erzeugt eine unsignierte IPA (iOS 18 oder neuer, Hintergrund-Audio aktiv). Installiert wird sie mit Sideloadly oder AltStore, siehe README.
