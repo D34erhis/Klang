@@ -1,4 +1,5 @@
 import AVFoundation
+import MediaPlayer
 import UIKit
 import KlangCore
 
@@ -11,6 +12,8 @@ import KlangCore
 /// * Autoplay: spielt am Ende ähnliche Musik weiter
 /// * Endlos-Sender (Genre, Stimmung, Titel, Künstler:in) und Live-Radio mit Titelanzeige
 /// * Sperrbildschirm, Kontrollzentrum, Dynamic Island, Kopfhörer-Tasten
+/// * Apple-Music-Titel spielt die Musik-App von Apple über das eigene Abo (`SystemMusicPlayerBridge`);
+///   die Warteschlange der App bleibt dabei maßgeblich und folgt der Musik-App
 /// * Merkt sich die Warteschlange über App-Neustarts hinweg
 @MainActor
 @Observable
@@ -50,6 +53,8 @@ final class PlaybackController {
     private(set) var isLosslessPausedForSession = false
     /// Laufender Übergang (Anzeige „AutoMix“ bzw. „Überblenden“ im Player).
     private(set) var mixIndicator: MixIndicator?
+    /// Der aktuelle Titel kommt von Apple Music und wird von der Musik-App von Apple abgespielt.
+    private(set) var isUsingAppleMusic = false
 
     struct MixIndicator: Equatable {
         let title: String
@@ -66,6 +71,8 @@ final class PlaybackController {
     private let network: NetworkMonitor
     private let nowPlaying = NowPlayingService()
     private let audioSession = AudioSessionController()
+    private let appleMusic: AppleMusicService
+    private let systemPlayer = SystemMusicPlayerBridge()
 
     // MARK: - Engine
 
@@ -131,12 +138,38 @@ final class PlaybackController {
     @ObservationIgnored private var rampTask: Task<Void, Never>?
     @ObservationIgnored private var settleTask: Task<Void, Never>?
 
-    init(library: LibraryStore, settings: AppSettings, catalog: MusicCatalog, toasts: ToastCenter, network: NetworkMonitor) {
+    // MARK: - Apple Music (Musik-App von Apple)
+
+    /// Abschnitt der Warteschlange, den die Musik-App gerade als eigene Warteschlange hat (`nil` = nicht verbunden).
+    @ObservationIgnored private var appleRun: ExternalPlayerRun?
+    /// Erhöht sich bei jedem Start; ältere Rückmeldungen werden ignoriert.
+    @ObservationIgnored private var appleStartToken = 0
+    /// Neue Warteschlange übergeben, die Musik-App meldet aber noch nicht den richtigen Titel.
+    @ObservationIgnored private var appleStartPending = false
+    @ObservationIgnored private var appleStartDeadline: Date?
+    @ObservationIgnored private var appleStartError: Error?
+    @ObservationIgnored private var applePollTask: Task<Void, Never>?
+    @ObservationIgnored private var applePollID = 0
+    /// Der letzte Titel des Abschnitts war kurz vor dem Ende (erkennt das Ende des Abschnitts).
+    @ObservationIgnored private var appleNearEndOfRun = false
+    @ObservationIgnored private var appleMissingSince: Date?
+    @ObservationIgnored private var appleLastTime: TimeInterval = 0
+    @ObservationIgnored private var lifecycleObservers: [NSObjectProtocol] = []
+
+    init(
+        library: LibraryStore,
+        settings: AppSettings,
+        catalog: MusicCatalog,
+        toasts: ToastCenter,
+        network: NetworkMonitor,
+        appleMusic: AppleMusicService
+    ) {
         self.library = library
         self.settings = settings
         self.catalog = catalog
         self.toasts = toasts
         self.network = network
+        self.appleMusic = appleMusic
 
         for deck in decks {
             deck.automaticallyWaitsToMinimizeStalling = true
@@ -150,6 +183,16 @@ final class PlaybackController {
             self?.handleRemoteCommand(command)
         }
         observePlayer()
+        systemPlayer.onChange = { [weak self] in
+            self?.syncFromSystemPlayer()
+        }
+        lifecycleObservers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.applicationDidBecomeActive()
+            }
+        })
         restoreState()
     }
 
@@ -193,6 +236,7 @@ final class PlaybackController {
 
     /// Genaue Position direkt vom Player (für synchronisierte Songtexte, nicht beobachtet).
     var exactCurrentTime: TimeInterval {
+        if isUsingAppleMusic { return currentTime }
         let seconds = player.currentTime().seconds
         return seconds.isFinite ? seconds : currentTime
     }
@@ -210,7 +254,7 @@ final class PlaybackController {
     /// Spielt eine Titelliste ab dem angegebenen Index.
     /// - Parameter shuffle: `true` = zufällig, `false` = der Reihe nach, `nil` = aktuellen Zufallsmodus beibehalten.
     func play(_ tracks: [Track], startingAt index: Int = 0, shuffle: Bool? = nil, origin: PlaybackOrigin? = nil, title: String? = nil) {
-        let playable = tracks.filter { $0.streamURL != nil || $0.isLocal || $0.localFileName != nil }
+        let playable = tracks.filter(\.hasPlaybackSource)
         guard !playable.isEmpty else {
             toasts.showError("Keine abspielbaren Titel gefunden")
             return
@@ -304,6 +348,10 @@ final class PlaybackController {
     }
 
     func play() {
+        if isUsingAppleMusic, mode == .tracks {
+            resumeAppleMusic()
+            return
+        }
         switch mode {
         case .idle:
             return
@@ -331,6 +379,10 @@ final class PlaybackController {
     }
 
     func pause() {
+        if isUsingAppleMusic {
+            pauseAppleMusic()
+            return
+        }
         completeTransitionNow()
         player.pause()
         isPlaying = false
@@ -342,6 +394,7 @@ final class PlaybackController {
 
     func stop() {
         pause()
+        leaveAppleMusic(pauseSystemPlayer: true)
         clearItems()
         resetForNewContext()
         queue.reset()
@@ -395,6 +448,10 @@ final class PlaybackController {
 
     func seek(to time: TimeInterval) {
         guard mode == .tracks else { return }
+        if isUsingAppleMusic {
+            seekAppleMusic(to: time)
+            return
+        }
         completeTransitionNow()
         let upperBound = duration > 0 ? max(duration - 0.5, 0) : time
         let target = min(max(0, time), upperBound)
@@ -504,15 +561,18 @@ final class PlaybackController {
         }
         guard let minutes else {
             sleepTimerEnd = nil
+            refreshAppleMusicQueueForSleepTimer()
             return
         }
         let end = Date().addingTimeInterval(TimeInterval(minutes * 60))
         sleepTimerEnd = end
+        // Die Musik-App spielt auch weiter, wenn diese App ruht: Ende direkt in ihre Warteschlange schreiben.
+        refreshAppleMusicQueueForSleepTimer()
         sleepTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(minutes) * 60 * 1_000_000_000)
             guard !Task.isCancelled else { return }
-            self?.pause()
             self?.sleepTimerEnd = nil
+            self?.pause()
             self?.toasts.show("Schlaf-Timer: Wiedergabe angehalten", symbol: "moon.zzz.fill")
         }
         toasts.show("Schlaf-Timer: \(minutes) Min.", symbol: "moon.zzz.fill")
@@ -524,6 +584,7 @@ final class PlaybackController {
         stopAfterCurrentTrack = true
         removePreloaded()
         cancelStandby()
+        refreshAppleMusicQueueForSleepTimer()
         toasts.show("Wiedergabe stoppt nach diesem Titel", symbol: "moon.zzz.fill")
     }
 
@@ -648,6 +709,11 @@ final class PlaybackController {
         mode = .tracks
         currentStation = nil
         streamTitle = nil
+        if entry.track.isAppleMusic {
+            loadAppleMusic(entry: entry, startAt: time, playWhenReady: playWhenReady)
+            return
+        }
+        leaveAppleMusic(pauseSystemPlayer: true)
         clearItems()
 
         guard let item = makeItem(for: entry.track) else {
@@ -724,7 +790,7 @@ final class PlaybackController {
     /// Bereitet den nächsten Titel vor: für eine Überblendung auf dem freien Deck,
     /// sonst lückenlos hinter dem aktuellen Titel in der Warteschlange des Players.
     private func preloadNext() {
-        guard mode == .tracks, let active = activeItem else { return }
+        guard mode == .tracks, !isUsingAppleMusic, let active = activeItem else { return }
         // Während einer Überblendung ist das zweite Deck noch mit dem Ausklang belegt.
         guard runningTransition == nil else { return }
         if stopAfterCurrentTrack {
@@ -766,6 +832,7 @@ final class PlaybackController {
         nowPlaying.updateModes(repeatMode: queue.repeatMode, shuffled: queue.isShuffled)
         updateNowPlayingContent()
         ensureUpcomingTracks()
+        syncAppleMusicQueue()
         scheduleSave()
     }
 
@@ -779,7 +846,8 @@ final class PlaybackController {
 
         if let seed = stationSeed {
             loadMoreStationTracks(seed)
-        } else if settings.autoplay, let seedTrack = currentTrack {
+        } else if settings.autoplay, let seedTrack = currentTrack, !seedTrack.isAppleMusic {
+            // Nach Apple-Music-Titeln übernimmt die Autoplay-Funktion der Musik-App von Apple.
             loadAutoplayTracks(similarTo: seedTrack)
         } else if awaitingMoreTracks {
             awaitingMoreTracks = false
@@ -842,11 +910,14 @@ final class PlaybackController {
             }
         }
         preloadNext()
+        // Neue Sender-Titel aus Apple Music hängt auch die Musik-App an (läuft dann im Hintergrund weiter).
+        syncAppleMusicQueue()
         scheduleSave()
     }
 
     private func handleEndOfQueue(userInitiated: Bool) {
-        if stationSeed != nil || settings.autoplay, network.isOnline {
+        let ownAutoplay = settings.autoplay && currentTrack?.isAppleMusic != true
+        if stationSeed != nil || ownAutoplay, network.isOnline {
             awaitingMoreTracks = true
             if isLoadingMore { return }
             ensureUpcomingTracks(force: true)
@@ -870,6 +941,7 @@ final class PlaybackController {
     // MARK: - Radio
 
     private func startRadio(_ station: RadioStation, playWhenReady: Bool) {
+        leaveAppleMusic(pauseSystemPlayer: true)
         clearItems()
         mode = .radio
         currentStation = station
@@ -1205,8 +1277,8 @@ final class PlaybackController {
 
     /// Soll zum nächsten Titel übergeblendet werden?
     private func wantsTransition(to next: QueueEntry) -> Bool {
-        guard settings.transitionMode != .off, mode == .tracks, queue.repeatMode != .one,
-              next.id != activeEntryID, let current = currentTrack,
+        guard settings.transitionMode != .off, mode == .tracks, queue.repeatMode != .one, !isUsingAppleMusic,
+              !next.track.isAppleMusic, next.id != activeEntryID, let current = currentTrack,
               !audioSession.isUsingAirPlay else { return false }
         return TransitionPlanner.allowsTransition(from: current, to: next.track)
     }
@@ -1609,6 +1681,11 @@ final class PlaybackController {
     // MARK: - Unterbrechungen & Fernbedienung
 
     private func handleAudioSessionEvent(_ event: AudioSessionController.Event) {
+        if isUsingAppleMusic {
+            // Anrufe, getrennte Kopfhörer usw. behandelt die Musik-App von Apple selbst.
+            // Unterbrechungen unserer Audio-Sitzung kommen hier von der Musik-App und werden ignoriert.
+            return
+        }
         switch event {
         case .interruptionBegan:
             wasPlayingBeforeInterruption = wantsPlayback
@@ -1664,6 +1741,11 @@ final class PlaybackController {
             nowPlaying.clear()
             return
         case .tracks:
+            if isUsingAppleMusic {
+                // Sperrbildschirm und Dynamic Island zeigt die Musik-App von Apple.
+                nowPlaying.clear()
+                return
+            }
             guard let track = currentTrack else { return }
             let content = NowPlayingService.Content(
                 title: track.title,
@@ -1696,6 +1778,7 @@ final class PlaybackController {
     }
 
     private func publishTime() {
+        guard !isUsingAppleMusic else { return }
         nowPlaying.updateTime(elapsed: mode == .radio ? 0 : currentTime, isPlaying: isPlaying)
     }
 
@@ -1704,18 +1787,533 @@ final class PlaybackController {
         guard let url else {
             artwork = nil
             palette = .fallback
-            nowPlaying.updateArtwork(nil, elapsed: currentTime, isPlaying: isPlaying)
+            if !isUsingAppleMusic {
+                nowPlaying.updateArtwork(nil, elapsed: currentTime, isPlaying: isPlaying)
+            }
             return
         }
         artworkTask = Task { [weak self] in
             let image = await ImagePipeline.shared.largeImage(for: url)
             guard !Task.isCancelled, let self else { return }
             self.artwork = image
-            self.nowPlaying.updateArtwork(image, elapsed: self.currentTime, isPlaying: self.isPlaying)
+            if !self.isUsingAppleMusic {
+                self.nowPlaying.updateArtwork(image, elapsed: self.currentTime, isPlaying: self.isPlaying)
+            }
             let palette = await ArtworkPalette.extract(from: image)
             guard !Task.isCancelled else { return }
             self.palette = palette
         }
+    }
+
+    // MARK: - Apple Music über die Musik-App von Apple
+
+    /// Lädt einen Apple-Music-Titel: Die Musik-App von Apple übernimmt, der eigene Player ruht.
+    private func loadAppleMusic(entry: QueueEntry, startAt time: TimeInterval, playWhenReady: Bool) {
+        let wasNative = !isUsingAppleMusic
+        clearItems()
+        player.pause()
+        if wasNative {
+            // Eigene Audio-Sitzung freigeben, damit die Musik-App ungestört spielt.
+            audioSession.deactivate()
+            mixIndicator = nil
+        }
+        isUsingAppleMusic = true
+        systemPlayer.startObserving()
+        currentTrack = entry.track
+        currentTime = time
+        duration = entry.track.duration ?? 0
+        hasRecordedPlay = false
+        currentFormat = nil
+        isBuffering = false
+        appleNearEndOfRun = false
+        appleMissingSince = nil
+        appleLastTime = time
+        nowPlaying.clear()
+        loadArtwork(url: entry.track.artwork?.url(forPointSize: 400))
+
+        if playWhenReady {
+            isPlaying = true
+            wantsPlayback = true
+            pausedAt = nil
+            startAppleMusicPlayback()
+        } else {
+            appleStartToken &+= 1
+            appleStartPending = false
+            if let run = appleRun, systemPlayingIndex(in: run) != nil {
+                systemPlayer.pause()
+            }
+            appleRun = nil
+            stopApplePolling()
+            isPlaying = false
+            wantsPlayback = false
+        }
+        ensureUpcomingTracks()
+        scheduleSave()
+    }
+
+    /// Prüft Berechtigung und Abo, dann übernimmt die Musik-App den Abschnitt um den aktuellen Titel.
+    private func startAppleMusicPlayback() {
+        systemPlayer.startObserving()
+        appleStartToken &+= 1
+        let token = appleStartToken
+        appleStartPending = true
+        appleStartDeadline = nil
+        appleStartError = nil
+        isBuffering = true
+        Task { [weak self] in
+            guard let self else { return }
+            let readiness = await self.appleMusic.prepareForPlayback()
+            guard token == self.appleStartToken, self.isUsingAppleMusic, self.mode == .tracks else { return }
+            guard readiness == .ready else {
+                self.failAppleMusicStart(message: readiness.message)
+                return
+            }
+            guard let built = self.buildAppleRun() else {
+                self.appleStartPending = false
+                self.isBuffering = false
+                return
+            }
+            self.pushRunToSystem(built.run, end: built.end, time: self.currentTime, play: self.wantsPlayback, token: token)
+        }
+    }
+
+    /// Abschnitt der Warteschlange für die Musik-App, ggf. gekürzt auf das Ende des Schlaf-Timers.
+    private func buildAppleRun() -> (run: ExternalPlayerRun, end: (index: Int, time: TimeInterval)?)? {
+        guard let base = queue.contiguousRun(includeUpcoming: !stopAfterCurrentTrack, where: \.isAppleMusic)?
+            .trimmedForUniqueStart() else { return nil }
+        if let end = sleepTimerEnd {
+            let seconds = end.timeIntervalSinceNow
+            if seconds > 0, let point = base.endPoint(after: seconds, currentTime: currentTime) {
+                return (base.truncated(after: point.index), point)
+            }
+        }
+        return (base, nil)
+    }
+
+    /// Wiederholen in der Musik-App: „Alle“ nur, wenn der Abschnitt die ganze Warteschlange umfasst.
+    private func appleRepeatMode(for run: ExternalPlayerRun) -> RepeatMode {
+        if stopAfterCurrentTrack || sleepTimerEnd != nil { return .off }
+        switch queue.repeatMode {
+        case .off: return .off
+        case .one: return .one
+        case .all: return queue.runCoversWholeQueue(run) ? .all : .off
+        }
+    }
+
+    /// Position der Musik-App im Abschnitt (`nil`, wenn sie gerade etwas anderes spielt).
+    private func systemPlayingIndex(in run: ExternalPlayerRun, snapshot: SystemMusicPlayerBridge.Snapshot? = nil) -> Int? {
+        let snapshot = snapshot ?? systemPlayer.snapshot()
+        guard let storeID = snapshot.storeID else { return nil }
+        return run.indexOfPlaying(sourceID: storeID, reportedIndex: snapshot.index, expectedIndex: run.currentIndex)
+    }
+
+    /// Übergibt den Abschnitt an die Musik-App. Hat sie ihn schon, genügt Weiter/Zurück bzw. Fortsetzen.
+    private func pushRunToSystem(
+        _ run: ExternalPlayerRun,
+        end: (index: Int, time: TimeInterval)?,
+        time: TimeInterval,
+        play: Bool,
+        token: Int,
+        force: Bool = false
+    ) {
+        let snapshot = systemPlayer.snapshot()
+        if !force, end == nil, let current = appleRun, current.hasSameEntries(as: run),
+           let playing = systemPlayingIndex(in: current, snapshot: snapshot) {
+            let target = run.currentIndex
+            var handled = true
+            if target == playing {
+                if abs(snapshot.time - time) > 2 {
+                    systemPlayer.seek(to: time)
+                }
+            } else if target == playing + 1 {
+                systemPlayer.skipToNext()
+            } else if target == playing - 1 {
+                systemPlayer.skipToPrevious()
+            } else {
+                handled = false
+            }
+            if handled {
+                appleRun = run
+                systemPlayer.setRepeatMode(appleRepeatMode(for: run))
+                if play {
+                    systemPlayer.play()
+                }
+                appleStartPending = target != playing
+                appleStartDeadline = Date().addingTimeInterval(15)
+                if !appleStartPending {
+                    isBuffering = false
+                }
+                startApplePolling()
+                return
+            }
+        }
+
+        appleRun = run
+        appleStartPending = true
+        appleStartDeadline = Date().addingTimeInterval(15)
+        appleNearEndOfRun = false
+        appleMissingSince = nil
+        appleLastTime = time
+        systemPlayer.setQueue(
+            storeIDs: run.entries.map(\.track.sourceID),
+            startAt: run.currentIndex,
+            startTime: time,
+            endTime: end,
+            repeatMode: appleRepeatMode(for: run)
+        )
+        systemPlayer.prepare { [weak self] error in
+            guard let self, token == self.appleStartToken else { return }
+            if let error {
+                if SystemMusicPlayerBridge.isCancellation(error) { return }
+                self.appleStartError = error
+                if SystemMusicPlayerBridge.isPermanent(error) {
+                    self.failAppleMusicStart(message: SystemMusicPlayerBridge.message(for: error))
+                    return
+                }
+            }
+            if self.wantsPlayback {
+                self.systemPlayer.play()
+            }
+        }
+        startApplePolling()
+    }
+
+    private func resumeAppleMusic() {
+        guard let entry = queue.current, entry.track.isAppleMusic else { return }
+        wantsPlayback = true
+        isPlaying = true
+        pausedAt = nil
+        if appleStartPending { return }
+        if let run = appleRun, systemPlayingIndex(in: run) == run.currentIndex {
+            systemPlayer.play()
+            startApplePolling()
+            return
+        }
+        startAppleMusicPlayback()
+    }
+
+    private func pauseAppleMusic() {
+        if appleStartPending {
+            // Laufenden Start abbrechen: die Musik-App soll nicht mehr loslegen.
+            appleStartToken &+= 1
+            appleStartPending = false
+        }
+        if let run = appleRun, systemPlayingIndex(in: run) != nil {
+            systemPlayer.pause()
+        }
+        isPlaying = false
+        isBuffering = false
+        wantsPlayback = false
+        pausedAt = Date()
+        saveNow()
+    }
+
+    private func seekAppleMusic(to time: TimeInterval) {
+        let upperBound = duration > 0 ? max(duration - 0.5, 0) : time
+        let target = min(max(0, time), upperBound)
+        currentTime = target
+        appleLastTime = target
+        if let run = appleRun, !appleStartPending, systemPlayingIndex(in: run) == run.currentIndex {
+            systemPlayer.seek(to: target)
+        }
+        // Sonst gilt die Position beim nächsten Start (Startzeit in der Warteschlange der Musik-App).
+    }
+
+    /// Zurück zum eigenen Player (anderer Titel, Radio oder Stopp).
+    private func leaveAppleMusic(pauseSystemPlayer: Bool) {
+        guard isUsingAppleMusic else { return }
+        appleStartToken &+= 1
+        appleStartPending = false
+        if pauseSystemPlayer, let run = appleRun {
+            let snapshot = systemPlayer.snapshot()
+            if snapshot.isPlaying, systemPlayingIndex(in: run, snapshot: snapshot) != nil {
+                systemPlayer.pause()
+            }
+        }
+        appleRun = nil
+        appleNearEndOfRun = false
+        appleMissingSince = nil
+        stopApplePolling()
+        systemPlayer.stopObserving()
+        isUsingAppleMusic = false
+    }
+
+    private func failAppleMusicStart(message: String) {
+        appleStartToken &+= 1
+        appleStartPending = false
+        appleStartDeadline = nil
+        appleRun = nil
+        stopApplePolling()
+        isPlaying = false
+        isBuffering = false
+        wantsPlayback = false
+        toasts.showError(message)
+    }
+
+    /// Die Musik-App spielt nicht mehr unseren Abschnitt (dort etwas anderes gewählt): Anzeige pausiert.
+    private func detachFromSystemPlayer() {
+        appleStartToken &+= 1
+        appleStartPending = false
+        appleRun = nil
+        appleNearEndOfRun = false
+        appleMissingSince = nil
+        stopApplePolling()
+        isPlaying = false
+        isBuffering = false
+        wantsPlayback = false
+        scheduleSave()
+    }
+
+    /// Gleicht Titel, Position und Status mit der Musik-App ab (Benachrichtigungen und alle 0,5 s).
+    private func syncFromSystemPlayer() {
+        guard isUsingAppleMusic, mode == .tracks, let run = appleRun else { return }
+        let snapshot = systemPlayer.snapshot()
+        let playing = systemPlayingIndex(in: run, snapshot: snapshot)
+
+        if appleStartPending {
+            if let playing, playing == run.currentIndex, snapshot.isPlaying || !wantsPlayback {
+                appleStartPending = false
+                appleStartDeadline = nil
+                isBuffering = false
+            } else {
+                if let deadline = appleStartDeadline, Date() > deadline {
+                    failAppleMusicStart(message: SystemMusicPlayerBridge.message(for: appleStartError))
+                }
+                return
+            }
+        }
+
+        guard let playing else {
+            handleSystemPlayerLeftRun()
+            return
+        }
+        appleMissingSince = nil
+
+        // Nach dem letzten Titel springt die Musik-App an den Anfang zurück und hält an.
+        let lastIndex = run.entries.count - 1
+        if appleNearEndOfRun, !snapshot.isPlaying, playing != lastIndex || snapshot.time < 1 {
+            appleRunDidFinish()
+            return
+        }
+
+        if playing != run.currentIndex {
+            // Die Musik-App hat weitergeschaltet (Titelende, Sperrbildschirm, Kopfhörer, Hintergrund).
+            let entry = run.entries[playing]
+            guard queue.moveCurrent(toEntryID: entry.id) else {
+                detachFromSystemPlayer()
+                return
+            }
+            var moved = run
+            moved.currentIndex = playing
+            appleRun = moved
+            appleTrackDidChange(to: entry)
+        }
+
+        let time = snapshot.time
+        if time + 5 < appleLastTime {
+            // Titel beginnt von vorn (Wiederholen oder Zurückspulen): erneut als gehört zählen.
+            hasRecordedPlay = false
+        }
+        appleLastTime = time
+        currentTime = time
+        if snapshot.duration > 0 {
+            duration = snapshot.duration
+        }
+        let systemIsPlaying = snapshot.isPlaying
+        if isPlaying != systemIsPlaying {
+            isPlaying = systemIsPlaying
+        }
+        if systemIsPlaying {
+            wantsPlayback = true
+            pausedAt = nil
+        } else if snapshot.state == .paused {
+            wantsPlayback = false
+        }
+        isBuffering = false
+        appleNearEndOfRun = playing == lastIndex && queue.repeatMode != .one && duration > 0 && duration - time < 3
+
+        if !hasRecordedPlay, isPlaying, let track = currentTrack {
+            let threshold = duration > 0 ? min(30, duration * 0.5) : 30
+            if currentTime >= threshold {
+                hasRecordedPlay = true
+                if settings.recordHistory {
+                    library.recordPlay(track, contextTitle: queue.contextTitle)
+                }
+            }
+        }
+        let second = Int(currentTime)
+        if abs(second - lastSavedSecond) >= 15 {
+            lastSavedSecond = second
+            scheduleSave()
+        }
+    }
+
+    private func handleSystemPlayerLeftRun() {
+        if appleNearEndOfRun {
+            // Letzter Titel zu Ende; ggf. spielt die Autoplay-Funktion der Musik-App weiter.
+            appleRunDidFinish()
+            return
+        }
+        let now = Date()
+        guard let since = appleMissingSince else {
+            appleMissingSince = now
+            return
+        }
+        guard now.timeIntervalSince(since) > 2.5 else { return }
+        detachFromSystemPlayer()
+    }
+
+    private func appleTrackDidChange(to entry: QueueEntry) {
+        currentTrack = entry.track
+        duration = entry.track.duration ?? 0
+        currentTime = 0
+        appleLastTime = 0
+        hasRecordedPlay = false
+        loadArtwork(url: entry.track.artwork?.url(forPointSize: 400))
+        ensureUpcomingTracks()
+        scheduleSave()
+    }
+
+    /// Der Abschnitt ist zu Ende: in der eigenen Warteschlange weiter (z. B. mit freien Titeln) oder anhalten.
+    private func appleRunDidFinish() {
+        appleNearEndOfRun = false
+        appleRun = nil
+        stopApplePolling()
+        if stopAfterCurrentTrack || sleepTimerEnd.map({ $0.timeIntervalSinceNow < 5 }) == true {
+            stopAfterCurrentTrack = false
+            sleepTask?.cancel()
+            sleepTimerEnd = nil
+            isPlaying = false
+            wantsPlayback = false
+            if let entry = queue.advance(automatic: true) {
+                load(entry: entry, playWhenReady: false)
+            } else {
+                finishPlaybackAtEnd()
+            }
+            toasts.show("Schlaf-Timer: Wiedergabe angehalten", symbol: "moon.zzz.fill")
+            return
+        }
+        if let entry = queue.advance(automatic: true) {
+            load(entry: entry, playWhenReady: true)
+        } else {
+            handleEndOfQueue(userInitiated: false)
+        }
+    }
+
+    /// Nach Änderungen an der Warteschlange: der Musik-App nur das Nötige mitteilen.
+    private func syncAppleMusicQueue() {
+        guard isUsingAppleMusic, mode == .tracks, let current = appleRun, !appleStartPending else { return }
+        guard let built = buildAppleRun() else { return }
+        let run = built.run
+        if built.end == nil, run.currentIndex == current.currentIndex {
+            let oldIDs = current.entries.map(\.id)
+            let newIDs = run.entries.map(\.id)
+            if newIDs == oldIDs {
+                appleRun = run
+                systemPlayer.setRepeatMode(appleRepeatMode(for: run))
+                return
+            }
+            if newIDs.count > oldIDs.count {
+                let head = current.currentIndex + 1
+                let inserted = newIDs.count - oldIDs.count
+                if Array(newIDs.prefix(oldIDs.count)) == oldIDs {
+                    // Hinten angehängt („Zuletzt spielen“, weitere Sender-Titel).
+                    systemPlayer.append(storeIDs: run.entries[oldIDs.count...].map(\.track.sourceID))
+                    appleRun = run
+                    systemPlayer.setRepeatMode(appleRepeatMode(for: run))
+                    return
+                }
+                if Array(newIDs.prefix(head)) == Array(oldIDs.prefix(head)),
+                   Array(newIDs[(head + inserted)...]) == Array(oldIDs[head...]) {
+                    // Direkt nach dem laufenden Titel eingefügt („Als Nächstes“).
+                    systemPlayer.insertAfterCurrent(storeIDs: run.entries[head..<(head + inserted)].map(\.track.sourceID))
+                    appleRun = run
+                    systemPlayer.setRepeatMode(appleRepeatMode(for: run))
+                    return
+                }
+            }
+        }
+        // Sonst den neuen Abschnitt übergeben (kurze Unterbrechung möglich).
+        appleStartToken &+= 1
+        pushRunToSystem(run, end: built.end, time: currentTime, play: wantsPlayback, token: appleStartToken, force: true)
+    }
+
+    /// Schlaf-Timer gesetzt oder geändert: Ende in die Warteschlange der Musik-App schreiben.
+    private func refreshAppleMusicQueueForSleepTimer() {
+        guard isUsingAppleMusic, mode == .tracks, appleRun != nil, !appleStartPending,
+              let built = buildAppleRun() else { return }
+        appleStartToken &+= 1
+        pushRunToSystem(built.run, end: built.end, time: currentTime, play: wantsPlayback, token: appleStartToken, force: true)
+    }
+
+    /// Spielt die Musik-App noch unseren Abschnitt (z. B. nachdem die App beendet war)? Dann wieder verbinden.
+    private func attachToSystemPlayerIfPlaying() {
+        guard isUsingAppleMusic, mode == .tracks, appleRun == nil, appleMusic.isAuthorized,
+              let built = buildAppleRun() else { return }
+        let snapshot = systemPlayer.snapshot()
+        guard snapshot.isPlaying, let storeID = snapshot.storeID,
+              let index = built.run.indexOfPlaying(sourceID: storeID, reportedIndex: nil, expectedIndex: built.run.currentIndex)
+        else { return }
+        let entry = built.run.entries[index]
+        if index != built.run.currentIndex {
+            guard queue.moveCurrent(toEntryID: entry.id) else { return }
+        }
+        var run = built.run
+        run.currentIndex = index
+        appleRun = run
+        systemPlayer.startObserving()
+        if currentTrack?.id != entry.track.id || index != built.run.currentIndex {
+            appleTrackDidChange(to: entry)
+        }
+        appleStartPending = false
+        currentTime = snapshot.time
+        appleLastTime = snapshot.time
+        if snapshot.duration > 0 {
+            duration = snapshot.duration
+        }
+        // Bereits gehörte Zeit nicht doppelt zählen.
+        hasRecordedPlay = snapshot.time > 30
+        isPlaying = true
+        wantsPlayback = true
+        pausedAt = nil
+        startApplePolling()
+    }
+
+    private func applicationDidBecomeActive() {
+        appleMusic.refreshAccess()
+        guard isUsingAppleMusic, mode == .tracks else { return }
+        if appleRun != nil {
+            syncFromSystemPlayer()
+            startApplePolling()
+        } else {
+            attachToSystemPlayerIfPlaying()
+        }
+    }
+
+    private func startApplePolling() {
+        guard applePollTask == nil else { return }
+        applePollID &+= 1
+        let id = applePollID
+        applePollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled, let self else { return }
+                guard self.isUsingAppleMusic, self.appleRun != nil else {
+                    if self.applePollID == id {
+                        self.applePollTask = nil
+                    }
+                    return
+                }
+                if UIApplication.shared.applicationState != .background {
+                    self.syncFromSystemPlayer()
+                }
+            }
+        }
+    }
+
+    private func stopApplePolling() {
+        applePollTask?.cancel()
+        applePollTask = nil
     }
 
     // MARK: - Zustand speichern & wiederherstellen
@@ -1790,10 +2388,13 @@ final class PlaybackController {
         currentTrack = entry.track
         currentTime = state.currentTime
         duration = entry.track.duration ?? 0
+        isUsingAppleMusic = entry.track.isAppleMusic
         nowPlaying.updateModes(repeatMode: queue.repeatMode, shuffled: queue.isShuffled)
         // Der Titel wird erst beim Abspielen geladen (spart Daten beim App-Start).
         updateNowPlayingContent()
         loadArtwork(url: entry.track.artwork?.url(forPointSize: 400))
+        // Spielt die Musik-App unseren Apple-Music-Abschnitt noch (App war beendet)? Dann anschließen.
+        attachToSystemPlayerIfPlaying()
     }
 }
 

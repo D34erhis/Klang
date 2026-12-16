@@ -103,6 +103,15 @@ final class AudioSessionController {
         }
     }
 
+    /// Gibt die Audiowiedergabe frei, z. B. wenn die Musik-App von Apple einen Apple-Music-Titel übernimmt.
+    func deactivate() {
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        } catch {
+            print("Klang: Audio-Session konnte nicht freigegeben werden: \(error)")
+        }
+    }
+
     /// Bevorzugte Abtastrate passend zum Titel (z. B. 44,1 kHz für CD-Qualität oder 96 kHz an einem USB-DAC),
     /// damit iOS nicht unnötig umrechnet. Das System entscheidet, ob die Hardware sie unterstützt.
     func preferSampleRate(_ rate: Double) {

@@ -7,6 +7,7 @@ struct LyricsPanel: View {
     let track: Track?
 
     @Environment(ToastCenter.self) private var toasts
+    @Environment(AppleMusicService.self) private var appleMusic
     @State private var lyrics: Lyrics?
     @State private var isLoaded = false
     @State private var showImporter = false
@@ -88,8 +89,22 @@ struct LyricsPanel: View {
         ContentUnavailableView {
             Label("Kein Songtext verfügbar", systemImage: "quote.bubble")
         } description: {
-            Text("Music zeigt nur Songtexte, die die Musikquelle lizenziert mitliefert oder die du selbst hinzufügst (LRC- oder Textdatei).")
+            if track?.isAppleMusic == true {
+                Text("Songtexte zu Titeln aus Apple Music zeigt die Musik-App von Apple. Du kannst auch eine eigene LRC- oder Textdatei hinzufügen.")
+            } else {
+                Text("Music zeigt nur Songtexte, die die Musikquelle lizenziert mitliefert oder die du selbst hinzufügst (LRC- oder Textdatei).")
+            }
         } actions: {
+            if track?.isAppleMusic == true {
+                Button {
+                    appleMusic.openMusicApp()
+                } label: {
+                    Label("In der Musik-App ansehen", systemImage: "arrow.up.forward.app")
+                        .fontWeight(.semibold)
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+            }
             Button {
                 showImporter = true
             } label: {

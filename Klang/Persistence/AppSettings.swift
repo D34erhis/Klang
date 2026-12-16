@@ -128,6 +128,7 @@ final class AppSettings {
         static let transitionMode = "settings.transitionMode"
         static let lastTransitionMode = "settings.lastTransitionMode"
         static let crossfadeDuration = "settings.crossfadeDuration"
+        static let appleMusicIntroduced = "settings.appleMusicIntroduced"
     }
 
     private let defaults: UserDefaults
@@ -260,10 +261,16 @@ final class AppSettings {
         accent = AccentChoice(rawValue: defaults.string(forKey: Keys.accent) ?? "") ?? .klang
 
         if let raw = defaults.stringArray(forKey: Keys.sources) {
-            enabledSources = Set(raw.compactMap(MusicSource.init(rawValue:)))
+            var stored = Set(raw.compactMap(MusicSource.init(rawValue:)))
+            // Apple Music kam mit einem Update dazu: einmalig einschalten (abspielen nur mit eigenem Abo).
+            if !defaults.bool(forKey: Keys.appleMusicIntroduced) {
+                stored.insert(.appleMusic)
+            }
+            enabledSources = stored
         } else {
-            enabledSources = [.audius, .openverse, .jamendo, .internetArchive, .radioBrowser]
+            enabledSources = [.appleMusic, .audius, .openverse, .jamendo, .internetArchive, .radioBrowser]
         }
+        defaults.set(true, forKey: Keys.appleMusicIntroduced)
 
         autoplay = defaults.object(forKey: Keys.autoplay) as? Bool ?? true
         recordHistory = defaults.object(forKey: Keys.recordHistory) as? Bool ?? true

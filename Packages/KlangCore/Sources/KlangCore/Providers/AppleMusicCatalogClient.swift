@@ -170,23 +170,35 @@ public final class AppleMusicCatalogClient: Sendable {
     /// Album mit allen bei Apple Music streambaren Titeln.
     public func albumDetail(id: String) async throws -> AlbumDetail {
         let items = try await request("/lookup", [("id", id), ("entity", "song"), ("limit", "200")], urgency: .interactive)
-        guard let albumDTO = items.first(where: { $0.wrapperType == "collection" }),
-              var album = Self.mapAlbumCandidate(albumDTO)?.album
-        else { throw KlangError.notFound }
-        let tracks = items
-            .filter { $0.wrapperType == "track" }
-            .compactMap { Self.mapTrack($0, fallbackAlbum: album) }
-            .sorted { lhs, rhs in
-                let leftDisc = Int(lhs.extraInfo[Self.discKey] ?? "") ?? 1
-                let rightDisc = Int(rhs.extraInfo[Self.discKey] ?? "") ?? 1
-                if leftDisc != rightDisc { return leftDisc < rightDisc }
-                return (lhs.trackNumber ?? 0) < (rhs.trackNumber ?? 0)
-            }
-        if !tracks.isEmpty {
-            album.trackCount = tracks.count
+        let details = Self.albumDetails(from: items)
+        guard let detail = details.first(where: { $0.album.sourceID == id }) ?? details.first else {
+            throw KlangError.notFound
         }
-        return AlbumDetail(album: album, tracks: tracks)
+        return detail
     }
+
+    /// Mehrere Alben mit ihren Titeln: eine Anfrage je 20 Alben statt einer pro Album.
+    /// Die Reihenfolge folgt `ids`; nicht gefundene Alben fehlen im Ergebnis.
+    public func albumDetails(ids: [String], urgency: Urgency = .interactive) async throws -> [AlbumDetail] {
+        let unique = ids.uniqued(by: { $0 })
+        var details: [AlbumDetail] = []
+        var start = 0
+        while start < unique.count {
+            let chunk = unique[start..<min(start + Self.lookupBatchSize, unique.count)]
+            let items = try await request("/lookup", [
+                ("id", chunk.joined(separator: ",")), ("entity", "song"), ("limit", "200")
+            ], urgency: urgency)
+            details += Self.albumDetails(from: items)
+            start += Self.lookupBatchSize
+        }
+        let order = Dictionary(unique.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return details
+            .uniqued(by: \.album.id)
+            .sorted { (order[$0.album.sourceID] ?? .max) < (order[$1.album.sourceID] ?? .max) }
+    }
+
+    /// Höchstens so viele IDs pro Lookup-Anfrage.
+    static let lookupBatchSize = 20
 
     /// Alben, Singles und EPs einer Künstlerin/eines Künstlers (ohne Gastauftritte und Doppelungen).
     public func artistAlbums(id: String, name: String? = nil, urgency: Urgency = .interactive) async throws -> [Album] {
@@ -243,6 +255,37 @@ public final class AppleMusicCatalogClient: Sendable {
 
     /// Schlüssel in `Track.extraInfo` für die CD-Nummer (sortiert mehrteilige Alben).
     public static let discKey = "CD"
+
+    /// Alben samt Titeln aus einer Lookup-Antwort (auch mit mehreren Alben), Titel nach CD und Nummer sortiert.
+    static func albumDetails(from items: [ITunesItemDTO]) -> [AlbumDetail] {
+        var details: [AlbumDetail] = []
+        var indexByID: [String: Int] = [:]
+        for dto in items where dto.wrapperType == "collection" {
+            guard let album = mapAlbumCandidate(dto)?.album, indexByID[album.sourceID] == nil else { continue }
+            indexByID[album.sourceID] = details.count
+            details.append(AlbumDetail(album: album, tracks: []))
+        }
+        for dto in items where dto.wrapperType == "track" {
+            guard let collectionID = appleID(dto.collectionId), let index = indexByID[collectionID],
+                  let track = mapTrack(dto, fallbackAlbum: details[index].album)
+            else { continue }
+            details[index].tracks.append(track)
+        }
+        for index in details.indices {
+            details[index].tracks = details[index].tracks
+                .uniqued(by: \.id)
+                .sorted { lhs, rhs in
+                    let leftDisc = Int(lhs.extraInfo[discKey] ?? "") ?? 1
+                    let rightDisc = Int(rhs.extraInfo[discKey] ?? "") ?? 1
+                    if leftDisc != rightDisc { return leftDisc < rightDisc }
+                    return (lhs.trackNumber ?? 0) < (rhs.trackNumber ?? 0)
+                }
+            if !details[index].tracks.isEmpty {
+                details[index].album.trackCount = details[index].tracks.count
+            }
+        }
+        return details
+    }
 
     static func appleID(_ value: FlexibleInt?) -> String? {
         guard let raw = value?.value, raw > 0 else { return nil }
@@ -462,6 +505,20 @@ public final class AppleMusicCatalogClient: Sendable {
             isExplicit: dto.trackExplicitness == "explicit",
             extraInfo: extra
         )
+    }
+
+    /// Studioalben ohne doppelte Deluxe-Fassungen – für eine aufgeräumte Mediathek.
+    /// Eine Deluxe-Fassung bleibt nur, wenn es keine normale Fassung gibt.
+    public static func standardEditions(_ albums: [Album]) -> [Album] {
+        let full = albums.filter { $0.kind == .album }
+        func isDeluxe(_ album: Album) -> Bool { album.title.lowercased().contains("deluxe") }
+        func key(_ album: Album) -> String {
+            "\(album.artistName.normalizedForSearch)|" + baseKey(for: album.title).replacingOccurrences(of: "|deluxe", with: "")
+        }
+        let standardKeys = Set(full.filter { !isDeluxe($0) }.map(key))
+        return full
+            .filter { !isDeluxe($0) || !standardKeys.contains(key($0)) }
+            .uniqued(by: key)
     }
 
     /// Bild für Künstler:innen (die API liefert keine Fotos): Cover des neuesten Albums.

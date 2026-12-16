@@ -347,6 +347,11 @@ public final class MusicCatalog: Sendable {
         }
     }
 
+    /// Mehrere Apple-Music-Alben samt Titeln mit wenigen Anfragen (eine je 20 Alben).
+    public func appleMusicAlbumDetails(ids: [String]) async throws -> [AlbumDetail] {
+        try await appleMusic.albumDetails(ids: ids)
+    }
+
     /// Lädt ein Album anhand der globalen ID (z. B. aus `Track.albumID`).
     public func albumDetail(id: String) async throws -> AlbumDetail {
         guard let parsed = Self.parseID(id) else { throw KlangError.notFound }

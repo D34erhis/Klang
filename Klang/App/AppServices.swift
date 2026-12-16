@@ -4,8 +4,12 @@ import UIKit
 import KlangCore
 
 extension MusicCatalog {
-    /// Der gemeinsame Katalog der App. Den Jamendo-Schlüssel liest er bei Bedarf aus der Keychain.
-    static let shared = MusicCatalog(jamendoClientID: { CredentialStore.shared.jamendoClientID })
+    /// Der gemeinsame Katalog der App. Den Jamendo-Schlüssel liest er bei Bedarf aus der Keychain,
+    /// das Land des Apple-Music-Kontos aus den Einstellungen.
+    static let shared = MusicCatalog(
+        jamendoClientID: { CredentialStore.shared.jamendoClientID },
+        appleMusicStorefront: { UserDefaults.standard.string(forKey: AppleMusicService.storefrontKey) }
+    )
 }
 
 /// Erstellt und verbindet alle Dienste der App (einfache Dependency Injection).
@@ -18,6 +22,7 @@ final class AppServices {
     let router: AppRouter
     let library: LibraryStore
     let catalog: MusicCatalog
+    let appleMusic: AppleMusicService
     let player: PlaybackController
     let downloads: DownloadManager
     let importer: LocalMusicImporter
@@ -36,7 +41,15 @@ final class AppServices {
         router = AppRouter()
         library = LibraryStore(context: container.mainContext)
         catalog = MusicCatalog.shared
-        player = PlaybackController(library: library, settings: settings, catalog: catalog, toasts: toasts, network: network)
+        appleMusic = AppleMusicService()
+        player = PlaybackController(
+            library: library,
+            settings: settings,
+            catalog: catalog,
+            toasts: toasts,
+            network: network,
+            appleMusic: appleMusic
+        )
         downloads = DownloadManager(library: library, settings: settings, network: network, toasts: toasts)
         importer = LocalMusicImporter(library: library, toasts: toasts)
         routeMonitor = AudioRouteMonitor()

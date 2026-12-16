@@ -20,12 +20,15 @@
 | GitHub-Actions-Workflow (Tests, Simulator-Start mit Screenshots, unsignierte IPA) | ✅ läuft im Repo `D34erhis/Klang` |
 | Name „Music“ und Icon (Note auf Türkis-Blau; hell, dunkel, getönt) | ✅ eingebaut, Bundle-ID unverändert |
 | Cover-Ersatz-Server (Audius „mirrors“) | ✅ fertig, getestet |
+| KlangCore: Apple-Music-Katalog (iTunes-Suche, Diskografien, Anfrage-Budget, Mehrfach-Lookup) | ✅ fertig, getestet (auch live) |
+| App: Apple-Music-Wiedergabe über die Musik-App von Apple (eigenes Abo), Einstellungen | ⚠️ geschrieben, Build im Workflow, am Gerät offen (Simulator kann Apple Music nicht abspielen) |
+| App: Kanye-West-Alben einmalig in der Mediathek (16 Alben, ca. 250 Titel) | ✅ geschrieben, Abfrage live geprüft |
 
 ## Tests
 
 ```
-KlangCore: 147 Tests, 0 Fehler (13 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
-Live-Tests (KLANG_LIVE_TESTS=1): 13 Tests, 0 Fehler
+KlangCore: 164 Tests, 0 Fehler (15 Live-Tests werden ohne KLANG_LIVE_TESTS übersprungen)
+Live-Tests (KLANG_LIVE_TESTS=1): 15 Tests, 0 Fehler
 ```
 
 Getestet unter Linux mit Swift 6.4.3 und im Workflow mit Swift 6.1 (Linux).
@@ -47,7 +50,14 @@ Entwickelt wurde in einem Linux-Container ohne Mac. Gebaut und gestartet wird di
   - Sperrbildschirm und Dynamic Island,
   - Bluetooth/AirPlay und Lossless-Ausgabe,
   - Downloads im Hintergrund,
-  - die Spotify-Anmeldung (braucht eine eigene Spotify-Developer-App).
+  - die Spotify-Anmeldung (braucht eine eigene Spotify-Developer-App),
+  - die Wiedergabe über Apple Music (braucht ein aktives Abo; der Simulator hat keine Musik-App mit Abo).
+- Apple Music am Gerät, darauf achten:
+  - Erscheint beim ersten Titel die Frage nach „Medien & Apple Music“, und startet danach der richtige Titel an der richtigen Stelle?
+  - Folgt die Anzeige in Klang der Musik-App bei Vor/Zurück, Titelende, Sperrbildschirm und Kopfhörertasten?
+  - Läuft ein Album im Hintergrund bis zum Ende durch, auch wenn Klang geschlossen ist?
+  - Greift der Schlaf-Timer im Hintergrund (Endzeit in der Warteschlange der Musik-App)?
+  - Ohne Abo: kommt die Meldung „Für ganze Titel brauchst du ein aktives Apple-Music-Abo“?
 - Übergänge (Überblenden/AutoMix): Analyse und Planung sind getestet. Das Timing der beiden Decks lässt sich nur am Gerät oder im Simulator mit Ton beurteilen. Darauf achten:
   - Setzt der neue Titel schlaggenau ein (`setRate(_:time:atHostTime:)`)? Gibt es keine Knackser beim Start und am Ende der Lautstärkekurve?
   - Bleiben beide Titel mit Bluetooth-Kopfhörern im Takt? Beide Decks laufen über dieselbe Ausgabe, die Verzögerung sollte für beide gleich sein.
@@ -56,6 +66,9 @@ Entwickelt wurde in einem Linux-Container ohne Mac. Gebaut und gestartet wird di
   - Sperrbildschirm und Dynamic Island müssen beim Überblenden zum neuen Titel wechseln.
 
 ## Bekannte Grenzen (bewusst so)
+
+- Apple Music: Abgespielt wird nur über die Musik-App von Apple mit eigenem Abo. In dieser Zeit zeigen Sperrbildschirm und Dynamic Island die Musik-App. Überblenden/AutoMix, Lossless-Anzeige, Downloads und Songtexte in Klang gibt es für diese Titel nicht, die Musik-App bietet sie selbst. Folgen auf Apple-Music-Titel freie Titel, geht es nur bei geöffnetem Klang nahtlos weiter.
+- Der Apple-Music-Katalog kommt aus der öffentlichen iTunes-Suche (etwa 20 Anfragen pro Minute). Bei sehr vielen Suchen hintereinander fehlen die Apple-Ergebnisse kurz, die übrigen Quellen bleiben.
 
 - Die Übertragung findet nur Titel, die in den freien Quellen liegen. Kommerzielle Musik ist dort in der Regel nicht verfügbar.
 - Spotify-Verbindung: Nötig sind eine eigene Developer-App und, beim App-Inhaber, Spotify Premium (Regel von Spotify). Inhalte fremder Playlists gibt die Spotify-API nicht heraus. Ausweg ist der Datenexport.

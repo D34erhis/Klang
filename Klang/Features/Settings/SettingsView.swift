@@ -10,6 +10,7 @@ struct SettingsView: View {
     @Environment(AppRouter.self) private var router
     @Environment(PlaybackController.self) private var player
     @Environment(AudioRouteMonitor.self) private var route
+    @Environment(AppleMusicService.self) private var appleMusic
     @Environment(\.dismiss) private var dismiss
 
     @State private var downloadSize: Int64 = 0
@@ -28,6 +29,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 sourcesSection
+                appleMusicSection
 
                 Section {
                     Toggle(isOn: $settings.autoplay) {
@@ -184,6 +186,12 @@ struct SettingsView: View {
             }
             .task {
                 await refreshSizes()
+            }
+            .task {
+                appleMusic.refreshAccess()
+                if appleMusic.isAuthorized && appleMusic.canPlayCatalog == nil {
+                    await appleMusic.checkCapabilities()
+                }
             }
             .confirmationDialog("Alle Downloads entfernen?", isPresented: $confirmsRemoveDownloads, titleVisibility: .visible) {
                 Button("Downloads entfernen", role: .destructive) {
@@ -367,6 +375,10 @@ struct SettingsView: View {
                                 Text("Über Openverse – volle Suche mit Client-ID")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                            } else if source == .appleMusic {
+                                Text("Abspielen mit deinem eigenen Apple-Music-Abo")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     } icon: {
@@ -387,7 +399,73 @@ struct SettingsView: View {
         } header: {
             Text("Musikquellen")
         } footer: {
-            Text("Music nutzt ausschließlich legale, frei zugängliche Quellen. Deaktivierte Quellen erscheinen weder in der Suche noch in Empfehlungen.")
+            Text("Music nutzt nur legale Quellen: frei zugängliche Musik sowie Apple Music über dein eigenes Abo. Deaktivierte Quellen erscheinen weder in der Suche noch in Empfehlungen.")
+        }
+    }
+
+    // MARK: Apple Music
+
+    private var appleMusicSection: some View {
+        Section {
+            LabeledContent {
+                if appleMusic.isChecking {
+                    ProgressView()
+                } else {
+                    Text(appleMusic.statusText)
+                }
+            } label: {
+                Label("Status", systemImage: "music.note")
+            }
+            if let storefront = appleMusic.storefront, appleMusic.isAuthorized {
+                LabeledContent {
+                    Text(Locale.current.localizedString(forRegionCode: storefront.uppercased()) ?? storefront.uppercased())
+                } label: {
+                    Label("Land des Kontos", systemImage: "globe")
+                }
+            }
+            switch appleMusic.access {
+            case .notDetermined:
+                Button {
+                    Task { await appleMusic.connect() }
+                } label: {
+                    Label("Mit Apple Music verbinden", systemImage: "link")
+                }
+            case .denied:
+                Button {
+                    appleMusic.openSettings()
+                } label: {
+                    Label("Zugriff in den Einstellungen erlauben", systemImage: "gearshape")
+                }
+            case .restricted:
+                EmptyView()
+            case .authorized:
+                Button {
+                    Task { await appleMusic.checkCapabilities() }
+                } label: {
+                    Label("Abo-Status prüfen", systemImage: "arrow.clockwise")
+                }
+                .disabled(appleMusic.isChecking)
+            }
+            Button {
+                appleMusic.openMusicApp()
+            } label: {
+                Label("Musik-App von Apple öffnen", systemImage: "arrow.up.forward.app")
+            }
+        } header: {
+            Text("Apple Music")
+        } footer: {
+            Text(appleMusicFooter)
+        }
+    }
+
+    private var appleMusicFooter: String {
+        switch appleMusic.access {
+        case .denied:
+            return "Erlaube unter Einstellungen › Music den Zugriff auf „Medien & Apple Music“, damit Titel aus Apple Music abgespielt werden können."
+        case .restricted:
+            return "Apple Music ist auf diesem iPhone über die Bildschirmzeit eingeschränkt."
+        default:
+            return "Titel aus dem Apple-Music-Katalog spielt die Musik-App von Apple mit deinem eigenen Abo ab – auch im Hintergrund und auf dem Sperrbildschirm. Ohne Abo sind keine ganzen Titel möglich. Music sieht weder dein Passwort noch deine Zahlungsdaten."
         }
     }
 
@@ -553,7 +631,7 @@ struct SourcesInfoView: View {
     var body: some View {
         List {
             Section {
-                Text("Music spielt ausschließlich Musik, die von den Rechteinhaber:innen frei zum Streamen angeboten wird. Es werden keine kostenpflichtigen Dienste umgangen und keine geschützten Inhalte geladen. Downloads sind nur möglich, wenn die Lizenz es erlaubt.")
+                Text("Music spielt Musik, die von den Rechteinhaber:innen frei zum Streamen angeboten wird, und – mit deinem eigenen Abo – Titel aus Apple Music über die Musik-App von Apple. Es werden keine kostenpflichtigen Dienste umgangen und keine geschützten Inhalte geladen. Downloads sind nur möglich, wenn die Lizenz es erlaubt.")
                     .font(.subheadline)
             }
             ForEach(MusicSource.allCases) { source in
@@ -574,7 +652,7 @@ struct SourcesInfoView: View {
                 }
             }
             Section("Songtexte") {
-                Text("Songtexte stammen nur aus lizenzierten bzw. eigenen Quellen: von Jamendo bereitgestellte Texte, in Musikdateien eingebettete Texte sowie von dir importierte .lrc-/.txt-Dateien.")
+                Text("Songtexte stammen nur aus lizenzierten bzw. eigenen Quellen: von Jamendo bereitgestellte Texte, in Musikdateien eingebettete Texte sowie von dir importierte .lrc-/.txt-Dateien. Für Titel aus Apple Music zeigt die Musik-App von Apple die Songtexte.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -591,7 +669,8 @@ struct PrivacyInfoView: View {
             Section {
                 privacyRow("Kein Konto, kein Tracking", "Music benötigt keine Anmeldung, enthält keine Werbung und keine Analyse- oder Tracking-Dienste.", symbol: "person.crop.circle.badge.xmark")
                 privacyRow("Alles bleibt auf dem Gerät", "Mediathek, Playlists, Verlauf, Suchverlauf und Einstellungen liegen nur in der App auf diesem iPhone.", symbol: "iphone")
-                privacyRow("Direkte Anfragen", "Suchen und Wiedergabe gehen direkt an die jeweilige Musikquelle (Audius, Jamendo, Internet Archive, Openverse, Radio Browser bzw. den Radiosender). Dabei sind deine IP-Adresse und der Suchbegriff für die Quelle sichtbar.", symbol: "arrow.left.arrow.right")
+                privacyRow("Direkte Anfragen", "Suchen und Wiedergabe gehen direkt an die jeweilige Musikquelle (iTunes-Suche von Apple, Audius, Jamendo, Internet Archive, Openverse, Radio Browser bzw. den Radiosender). Dabei sind deine IP-Adresse und der Suchbegriff für die Quelle sichtbar.", symbol: "arrow.left.arrow.right")
+                privacyRow("Apple Music", "Titel aus Apple Music spielt die Musik-App von Apple mit deinem Konto ab. Music bekommt dabei weder dein Passwort noch deine Zahlungsdaten zu sehen – nur die Erlaubnis „Medien & Apple Music“, die du jederzeit widerrufen kannst.", symbol: "music.note")
                 privacyRow("Sichere Schlüssel", "Optionale Zugangsdaten (Jamendo- und Spotify-Client-ID) werden ausschließlich in der iOS-Keychain gespeichert. Das Spotify-Zugriffstoken bleibt nur im Arbeitsspeicher.", symbol: "key")
                 privacyRow("Mediathek-Übertragung", "Exportdateien werden nur auf dem iPhone ausgewertet. Zur Suche gehen Titel und Interpret an die freien Musikquellen; Links zu YouTube, SoundCloud und Spotify werden über deren öffentliche oEmbed-Schnittstelle aufgelöst.", symbol: "arrow.triangle.2.circlepath")
                 privacyRow("Volle Kontrolle", "Verlauf und Suchverlauf lassen sich jederzeit löschen oder abschalten.", symbol: "slider.horizontal.3")

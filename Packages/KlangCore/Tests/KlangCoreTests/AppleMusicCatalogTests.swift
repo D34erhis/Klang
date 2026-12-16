@@ -64,6 +64,30 @@ final class AppleMusicCatalogTests: XCTestCase {
         XCTAssertEqual(tracks.first?.permalink?.absoluteString, "https://music.apple.com/de/album/gorgeous/1440742903?i=1440742905")
     }
 
+    func testMultiAlbumLookupGroupsTracksByAlbum() throws {
+        let json = """
+        {"resultCount":6,"results":[
+          \(collection(1440873068, "Yeezus", tracks: 10, date: "2013-06-18")),
+          {"wrapperType":"track","kind":"song","artistId":2715720,"collectionId":1440873068,"trackId":11,"artistName":"Kanye West",
+           "collectionName":"Yeezus","trackName":"Black Skinhead","trackNumber":2,"discNumber":1,"discCount":1,"isStreamable":true},
+          {"wrapperType":"track","kind":"song","artistId":2715720,"collectionId":1440873068,"trackId":10,"artistName":"Kanye West",
+           "collectionName":"Yeezus","trackName":"On Sight","trackNumber":1,"discNumber":1,"discCount":1,"isStreamable":true},
+          \(collection(1440742903, "My Beautiful Dark Twisted Fantasy", tracks: 13, date: "2010-11-22")),
+          {"wrapperType":"track","kind":"song","artistId":2715720,"collectionId":1440742903,"trackId":20,"artistName":"Kanye West",
+           "collectionName":"My Beautiful Dark Twisted Fantasy","trackName":"Dark Fantasy","trackNumber":1,"discNumber":1,"discCount":1,"isStreamable":true},
+          {"wrapperType":"track","kind":"song","artistId":2715720,"collectionId":999,"trackId":30,"artistName":"Kanye West",
+           "collectionName":"Unbekannt","trackName":"Ohne Album","trackNumber":1,"isStreamable":true}
+        ]}
+        """
+        let details = AppleMusicCatalogClient.albumDetails(from: try decode(json))
+        XCTAssertEqual(details.map(\.album.title), ["Yeezus", "My Beautiful Dark Twisted Fantasy"])
+        XCTAssertEqual(details.first?.tracks.map(\.title), ["On Sight", "Black Skinhead"], "nach Titelnummer sortiert")
+        XCTAssertEqual(details.first?.album.trackCount, 2, "zählt die streambaren Titel")
+        XCTAssertEqual(details.last?.tracks.map(\.title), ["Dark Fantasy"])
+        XCTAssertEqual(details.last?.tracks.first?.albumID, "appleMusic:1440742903")
+        XCTAssertTrue(details.allSatisfy { detail in detail.tracks.allSatisfy { $0.albumID == detail.album.id } }, "Titel ohne angefragtes Album fallen weg")
+    }
+
     // MARK: - Diskografie
 
     private func collection(
@@ -286,6 +310,44 @@ final class AppleMusicCatalogTests: XCTestCase {
         let before = queue
         XCTAssertFalse(queue.moveCurrent(toEntryID: unknown))
         XCTAssertEqual(queue, before, "Unbekannter Eintrag ändert nichts")
+    }
+
+    func testStandardEditionsDropDeluxeDuplicates() throws {
+        func album(_ id: String, _ title: String, kind: AlbumKind = .album, artist: String = "Kanye West") -> Album {
+            Album(source: .appleMusic, sourceID: id, title: title, artistName: artist, kind: kind)
+        }
+        let albums = [
+            album("1", "BULLY - DELUXE"), album("2", "BULLY"),
+            album("3", "Donda"), album("4", "Donda (Deluxe)"),
+            album("5", "My Beautiful Dark Twisted Fantasy (Deluxe Edition)"), album("6", "My Beautiful Dark Twisted Fantasy"),
+            album("7", "808s & Heartbreak (Exclusive Edition)"),
+            album("8", "Late Orchestration - Live at Abbey Road Studios", kind: .live),
+            album("9", "Runaway", kind: .single),
+            album("10", "Only Deluxe (Deluxe)")
+        ]
+        XCTAssertEqual(AppleMusicCatalogClient.standardEditions(albums).map(\.sourceID), ["2", "3", "6", "7", "10"])
+    }
+
+    func testRunTrimsDuplicateStartAndFindsSleepTimerEnd() throws {
+        let tracks = [("1", 100.0), ("2", 200.0), ("1", 150.0), ("3", 300.0)].map {
+            Track(source: .appleMusic, sourceID: $0.0, title: $0.0, artistName: "Y", duration: $0.1)
+        }
+        let run = ExternalPlayerRun(entries: tracks.map { QueueEntry(track: $0) }, currentIndex: 2)
+        let trimmed = run.trimmedForUniqueStart()
+        XCTAssertEqual(trimmed.entries.map(\.track.sourceID), ["2", "1", "3"], "Die Musik-App würde sonst beim ersten „1“ starten")
+        XCTAssertEqual(trimmed.currentIndex, 1)
+        XCTAssertEqual(trimmed.current?.id, run.current?.id)
+
+        // Aktueller Titel (150 s) steht bei 50 s: noch 100 s, danach 150 s in den nächsten Titel.
+        let end = try XCTUnwrap(trimmed.endPoint(after: 250, currentTime: 50))
+        XCTAssertEqual(end.index, 2)
+        XCTAssertEqual(end.time, 150, accuracy: 0.001)
+        let short = try XCTUnwrap(trimmed.endPoint(after: 30, currentTime: 50))
+        XCTAssertEqual(short.index, 1)
+        XCTAssertEqual(short.time, 80, accuracy: 0.001)
+        XCTAssertNil(trimmed.endPoint(after: 1_000, currentTime: 50), "Abschnitt endet vor dem Timer")
+        XCTAssertEqual(trimmed.truncated(after: 1).entries.map(\.track.sourceID), ["2", "1"])
+        XCTAssertEqual(run.truncated(after: 1).entries.count, 4, "Nicht vor dem aktuellen Titel kürzen")
     }
 
     func testIndexOfPlayingHandlesDuplicatesAndStaleIndex() {

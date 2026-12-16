@@ -14,6 +14,7 @@ struct KlangApp: App {
                 .environment(services.router)
                 .environment(services.library)
                 .environment(services.player)
+                .environment(services.appleMusic)
                 .environment(services.downloads)
                 .environment(services.importer)
                 .environment(services.routeMonitor)

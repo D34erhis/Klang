@@ -236,6 +236,27 @@ final class LibraryStore {
         return true
     }
 
+    /// Speichert Elemente, die noch nicht in der Mediathek sind (ohne Umschalten), mit einem
+    /// einzigen Speichervorgang. Bei Alben kommen die Titel mit in die Mediathek.
+    /// - Returns: IDs der neu gespeicherten Elemente.
+    @discardableResult
+    func saveIfNeeded(_ entries: [(item: MusicItem, tracks: [Track])]) -> Set<String> {
+        var added = Set<String>()
+        for entry in entries where savedRecord(key: entry.item.id) == nil && !added.contains(entry.item.id) {
+            context.insert(SavedItem(item: entry.item))
+            savedKeys.insert(entry.item.id)
+            added.insert(entry.item.id)
+            let now = Date()
+            for track in entry.tracks {
+                markInLibrary(upsert(track), at: now)
+            }
+        }
+        if !added.isEmpty {
+            commit()
+        }
+        return added
+    }
+
     func savedItems(kind: String) -> [MusicItem] {
         let target = kind
         let descriptor = FetchDescriptor<SavedItem>(

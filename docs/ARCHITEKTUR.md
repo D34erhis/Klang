@@ -16,10 +16,12 @@ Klang besteht aus zwei Teilen:
 │ Zustand & Dienste (@MainActor @Observable, per Environment)  │
 │  AppRouter · AppSettings · LibraryStore · PlaybackController │
 │  DownloadManager · LocalMusicImporter · NetworkMonitor ·     │
-│  AudioRouteMonitor · LibraryTransferModel · ToastCenter      │
+│  AudioRouteMonitor · LibraryTransferModel · ToastCenter ·    │
+│  AppleMusicService                                           │
 ├─────────────────────────────────────────────────────────────┤
 │ Plattform                                                    │
 │  AVQueuePlayer · AVAudioSession · MPNowPlayingInfoCenter ·   │
+│  MPMusicPlayerController (Musik-App) · SKCloudService ·      │
 │  SwiftData · Keychain · URLSession (Hintergrund-Downloads)   │
 ├─────────────────────────────────────────────────────────────┤
 │ KlangCore (actors/structs, async/await)                      │
@@ -57,6 +59,27 @@ Die Oberfläche folgt dem Aufbau von Apple Music. Bilder kommen immer aus echten
 - `NowPlayingService` versorgt Sperrbildschirm, Kontrollzentrum, Dynamic Island und Kopfhörer-Tasten über `MPNowPlayingInfoCenter` und `MPRemoteCommandCenter`.
 - `AudioSessionController` verwaltet die Audio-Session (Kategorie `.playback`), Unterbrechungen wie Anrufe, Routenwechsel und die bevorzugte Abtastrate.
 - Warteschlange und Position werden gesichert und nach einem Neustart wiederhergestellt.
+
+### Apple Music über die Musik-App von Apple
+
+Apple-Music-Titel spielt nicht Klang selbst, sondern die Musik-App von Apple mit dem Abo des Nutzers. Klang braucht dafür weder einen Entwickler-Schlüssel (MusicKit-Token) noch eine besondere Berechtigung im Profil und funktioniert so auch mit kostenlosem Signieren über Sideloadly.
+
+- **Katalog** (`AppleMusicCatalogClient` in KlangCore): öffentliche iTunes-Such- und Lookup-API (`itunes.apple.com/search` und `/lookup`).
+  - Die Anfragen enthalten das Land des Apple-Music-Kontos (`SKCloudServiceController.requestStorefrontCountryCode`, Standard „de“).
+  - Titel mit `isStreamable == false` (nur zum Kauf) werden weggelassen.
+  - Die API erlaubt etwa 20 Anfragen pro Minute. `RequestBudget` (Actor) zählt mit: Suchen während des Tippens fallen bei vollem Budget aus, geöffnete Seiten warten bis zu 20 s. Ergebnisse werden zwischengespeichert (Suche 15 min, Diskografien 1 h).
+  - Mehrere Alben samt Titeln kommen mit einer Lookup-Anfrage (bis zu 20 IDs).
+  - Die Diskografie enthält nur eigene Veröffentlichungen und gemeinsame Alben, bei denen der Name als ganze Wörter vorkommt („Ye“ passt nicht zu „Kanye West“). Doppelte Ausgaben werden zusammengefasst: explizit vor sauber, Standard vor Deluxe.
+- **Zugang** (`AppleMusicService`): Erlaubnis „Medien & Apple Music“ (`SKCloudServiceController.requestAuthorization`, Text in `NSAppleMusicUsageDescription`), Abo-Prüfung über `.musicCatalogPlayback` (10 min zwischengespeichert), Land des Kontos.
+- **Wiedergabe** (`SystemMusicPlayerBridge`, `PlaybackController`):
+  - Klang übergibt `MPMusicPlayerController.systemMusicPlayer` per `MPMusicPlayerStoreQueueDescriptor` den zusammenhängenden Apple-Music-Abschnitt der eigenen Warteschlange (`ExternalPlayerRun`, bis 100 Titel davor und 150 danach). Die Musik-App spielt dann auch weiter, wenn Klang im Hintergrund ruht.
+  - Klang folgt der Musik-App über ihre Benachrichtigungen und, solange Klang aktiv ist, alle 0,5 s. Titelwechsel werden per Store-ID und Position erkannt und mit `PlaybackQueue.moveCurrent(toEntryID:)` übernommen.
+  - Spielt die Musik-App etwas anderes, löst sich Klang und zeigt „pausiert“ an.
+  - Vor/Zurück um einen Titel, Spulen, Pause und Wiederholen gehen direkt an die Musik-App. „Als Nächstes“ und „Zuletzt spielen“ werden per `prepend`/`append` ergänzt. Andere Änderungen übergeben den Abschnitt neu.
+  - Der Schlaf-Timer setzt eine Endzeit in der Warteschlange der Musik-App, so greift er auch im Hintergrund.
+  - Die eigene Audio-Session wird freigegeben, „Jetzt läuft“ von Klang geleert. Sperrbildschirm und Dynamic Island gehören in dieser Zeit der Musik-App. Eigenes Autoplay ist aus, weil das Autoplay der Musik-App übernimmt.
+  - Fehler der Musik-App (keine Erlaubnis, kein Abo, nicht verfügbar) erscheinen als verständliche Meldung. Bleibt ein Start 15 s ohne Rückmeldung, bricht Klang ihn mit Hinweis ab.
+- **Mediathek:** `AppleMusicLibrarySeeder` legt beim ersten Start einmalig alle Studio- und Gemeinschaftsalben von Kanye West (auch unter „Ye“) samt Titeln in der Mediathek ab. Das kostet drei Anfragen. Gelingt es nicht, etwa ohne Netz, versucht Klang es beim nächsten Start oder sobald wieder Netz da ist.
 
 ### Übergänge (Überblenden & AutoMix)
 
@@ -149,16 +172,17 @@ TransferReport ──▶ Playlists anlegen/ergänzen, Favoriten, Mediathek, Beri
 | Speicher | Inhalt |
 |---|---|
 | SwiftData | `LibraryTrack` (Mediathek, Favoriten, Downloads), `UserPlaylist`/`PlaylistEntry`, `SavedItem` (Alben, Künstler, Playlists), `PlayEvent` (Verlauf), `RecentItem`, `SearchHistoryEntry`, `FavoriteStation` |
-| UserDefaults | Einstellungen (`AppSettings`) |
+| UserDefaults | Einstellungen (`AppSettings`), Land des Apple-Music-Kontos, einmalige Übernahmen (`seed.*`) |
 | Keychain | Jamendo- und Spotify-Client-ID (`CredentialStore`) |
 | Application Support | Downloads, Cover-Cache, Wiedergabezustand, Übertragungsberichte |
 | Documents („Musik“) | Importierte Musik, sichtbar in der Dateien-App unter „Music“. Frühere Versionen nutzten „Klang Musik“; der Ordner zieht beim ersten Start um. In der Datenbank stehen nur Dateinamen. |
 
 ## Tests
 
-`Packages/KlangCore/Tests` enthält 147 Tests, davon 13 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
+`Packages/KlangCore/Tests` enthält 164 Tests, davon 15 Live-Tests, die nur mit `KLANG_LIVE_TESTS=1` laufen. Sie prüfen:
 
 - das Decoding aller Provider anhand echter API-Antworten, samt Ersatz-Servern für Cover,
+- den Apple-Music-Katalog: Abbildung von Alben und Titeln, Diskografie ohne Gastauftritte und Doppelungen, Standardausgaben, Anfrage-Budget, mehrere Alben pro Anfrage, den Abschnitt für die Musik-App (Grenzen, „Als Nächstes“, Schlaf-Timer-Ende, doppelte Titel) und das Nachführen der Warteschlange,
 - Warteschlange, Suche/Ranking, LRC und Personalisierung,
 - Lossless-Erkennung, Parser, Titelbereinigung und Abgleich,
 - den ZIP-Leser und die Spotify-Logik (PKCE-Testvektor aus RFC 7636),
@@ -167,4 +191,4 @@ TransferReport ──▶ Playlists anlegen/ergänzen, Favoriten, Mediathek, Beri
   - Die Planung wird für alle AutoMix-Fälle sowie für Pegel- und Tempoangleich und die Grenzen geprüft.
   - Der MP3-Rahmenscanner wird mit ID3-Tags und Störbytes geprüft.
 
-Die Live-Tests prüfen außerdem, dass die FLAC-Streams von Jamendo und dem Internet Archive erreichbar sind.
+Die Live-Tests prüfen außerdem, dass die FLAC-Streams von Jamendo und dem Internet Archive erreichbar sind und dass der Apple-Music-Katalog alle Kanye-West-Alben samt Titeln liefert.

@@ -7,6 +7,9 @@ struct RootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(PlaybackController.self) private var player
     @Environment(LocalMusicImporter.self) private var importer
+    @Environment(LibraryStore.self) private var library
+    @Environment(NetworkMonitor.self) private var network
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var playerNamespace
 
@@ -32,6 +35,13 @@ struct RootView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active {
                     player.saveNow()
+                } else {
+                    Task { await seedLibrary() }
+                }
+            }
+            .onChange(of: network.isOnline) { _, online in
+                if online {
+                    Task { await seedLibrary() }
                 }
             }
             .task {
@@ -43,6 +53,16 @@ struct RootView: View {
                 await runScreenshotDemoIfRequested()
                 #endif
             }
+            .task {
+                // Etwas Abstand zum Start, damit die erste Seite zuerst lädt.
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                await seedLibrary()
+            }
+    }
+
+    /// Einmalig: Alben von Kanye West aus Apple Music in die Mediathek.
+    private func seedLibrary() async {
+        await AppleMusicLibrarySeeder.runIfNeeded(library: library, settings: settings, network: network, toasts: toasts)
     }
 
     #if DEBUG

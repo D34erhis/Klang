@@ -1,10 +1,10 @@
 # Klang
 
-Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eigenem Design und ausschließlich legalen, frei verfügbaren Musikquellen. Klang hat kein Abo, keine Paywall, keine In-App-Käufe und keine Werbung.
+Ein kostenloser Musik-Player für das iPhone im Stil von Apple Music – mit eigenem Design und ausschließlich legalen Musikquellen: frei verfügbare Musik und, wer ein eigenes Apple-Music-Abo hat, der Katalog von Apple Music. Klang selbst hat kein Abo, keine Paywall, keine In-App-Käufe und keine Werbung.
 
 Auf dem iPhone heißt die App **Music**. Ihr Icon ist eine weiße Note auf einem Verlauf von Türkis zu Blau, mit eigenen Fassungen für den dunklen und den getönten Home-Bildschirm. Projekt, Code und Bundle-ID (`de.klang.app`) heißen weiter Klang, damit Updates die vorhandene Installation samt Mediathek ersetzen.
 
-> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Das prüft der GitHub-Workflow bei jeder Änderung, samt Screenshots aller Tabs. Der Kern (`KlangCore`) hat 147 Tests, davon 13 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth und Übergänge, siehe [docs/STATUS.md](docs/STATUS.md).
+> **Stand:** Die App baut mit Xcode 26 ohne Fehler und startet im iPhone-15-Simulator. Das prüft der GitHub-Workflow bei jeder Änderung, samt Screenshots aller Tabs. Der Kern (`KlangCore`) hat 164 Tests, davon 15 Live-Tests gegen die echten Dienste. Noch nicht auf einem echten iPhone geprüft sind Ton, Sperrbildschirm, Bluetooth, Übergänge und die Wiedergabe über Apple Music, siehe [docs/STATUS.md](docs/STATUS.md).
 
 ## Funktionen
 
@@ -18,8 +18,9 @@ Auf dem iPhone heißt die App **Music**. Ihr Icon ist eine weiße Note auf einem
 | **Player** | Mini-Player mit Übergang zum Vollbild, Cover-Farben, Wiedergabe/Pause, Vor/Zurück, Zufall, Wiederholen, Fortschritt, Lautstärke, Warteschlange, Songtexte (sofern lizenziert), Schlaf-Timer, AirPlay/Bluetooth, **Lossless**, **Überblenden und AutoMix** |
 | **System** | Hintergrundwiedergabe, Sperrbildschirm und Kontrollzentrum, Dynamic Island (über „Jetzt läuft“), Kopfhörer-Steuerung, Unterbrechungen (Anrufe), Hell-/Dunkelmodus |
 
-### Musikquellen (alle frei und legal)
+### Musikquellen (alle legal)
 
+- **Apple Music** – der Katalog mit Alben großer Labels (z. B. alle Alben von Kanye West). Abgespielt wird über die Musik-App von Apple mit **deinem eigenen Apple-Music-Abo**, siehe unten
 - **Audius** – dezentrale Plattform, Künstler:innen stellen ihre Musik selbst kostenlos bereit
 - **Jamendo** – über 600.000 Creative-Commons-Titel; ohne Schlüssel über Openverse, mit kostenloser Client-ID ([devportal.jamendo.com](https://devportal.jamendo.com)) inkl. Alben, Künstlerseiten und Songtexten
 - **Internet Archive** – Live Music Archive, gemeinfreie Aufnahmen, Netlabels
@@ -27,7 +28,16 @@ Auf dem iPhone heißt die App **Music**. Ihr Icon ist eine weiße Note auf einem
 - **Radio Browser** – freies Verzeichnis von Internetradiosendern
 - **Eigene Dateien** – MP3, AAC/M4A, FLAC, WAV, AIFF (über die Dateien-App oder „Teilen“)
 
-Klang verwendet **keine Apple-Music-API** und lädt keine geschützten Inhalte. Downloads gibt es nur für Titel, deren Lizenz es erlaubt. Songtexte stammen nur von Jamendo, aus eingebetteten Tags oder aus von dir importierten `.lrc`/`.txt`-Dateien.
+Klang spielt **nie kostenpflichtige Inhalte ohne Berechtigung** ab und lädt keine geschützten Inhalte. Apple-Music-Titel laufen ausschließlich über die Musik-App von Apple mit deinem eigenen Abo. Downloads gibt es nur für Titel, deren Lizenz es erlaubt. Songtexte stammen nur von Jamendo, aus eingebetteten Tags oder aus von dir importierten `.lrc`/`.txt`-Dateien. Für Apple-Music-Titel zeigt die Musik-App von Apple die Songtexte.
+
+### Apple Music (mit eigenem Abo)
+
+- **Katalog:** Suche, Alben und Künstlerseiten kommen aus der öffentlichen iTunes-Suche von Apple. Dafür braucht Klang keinen Schlüssel und kein Entwicklerkonto. Apple-Ergebnisse stehen in der Suche vorn. Künstlerseiten zeigen nur eigene Veröffentlichungen und gemeinsame Alben, keine Gastauftritte. Von mehreren Ausgaben eines Albums erscheint eine: die explizite Originalfassung vor der zensierten.
+- **Kanye West:** Beim ersten Start legt Klang alle 16 Studio- und Gemeinschaftsalben samt Songs in die Mediathek. Das sind The College Dropout, Late Registration, Graduation, 808s & Heartbreak, My Beautiful Dark Twisted Fantasy, Watch the Throne, Yeezus, The Life of Pablo, ye, KIDS SEE GHOSTS, JESUS IS KING, Donda, VULTURES 1 und 2, DONDA 2 und BULLY. Das geschieht einmal; entfernte Alben kommen nicht zurück. Singles, EPs, Deluxe-Ausgaben und das Live-Album stehen auf der Künstlerseite.
+- **Abspielen:** Beim ersten Titel fragt iOS nach der Erlaubnis „Medien & Apple Music“. Danach übergibt Klang der **Musik-App von Apple** den zusammenhängenden Apple-Music-Teil der Warteschlange (bis zu 150 folgende Titel). Die Musik-App spielt sie mit deinem Konto ab. Klang zeigt Titel, Fortschritt und Cover an und steuert Wiedergabe, Spulen, Vor/Zurück, Wiederholen, „Als Nächstes“ und den Schlaf-Timer.
+- **Hintergrund:** Weil die Musik-App spielt, läuft die Musik auch weiter, wenn Klang geschlossen ist. Sperrbildschirm, Dynamic Island und Kopfhörertasten zeigen bzw. steuern dabei die Musik-App von Apple.
+- **Ohne Abo** sind keine ganzen Titel möglich; Klang meldet das beim Abspielen. Status, Land des Kontos und die Erlaubnis findest du unter *Einstellungen › Apple Music*. Die Quelle lässt sich unter *Einstellungen › Musikquellen* abschalten.
+- **Nicht für Apple-Music-Titel:** Downloads in Klang, Überblenden/AutoMix, Lossless-Anzeige und Songtexte in Klang. Das alles bietet die Musik-App von Apple selbst. Folgen in der Warteschlange auf Apple-Music-Titel freie Titel, spielt Klang diese nur weiter, wenn Klang dabei geöffnet ist. Im Hintergrund endet die Wiedergabe mit dem letzten Apple-Music-Titel.
 
 ### Lossless-Audio
 
@@ -75,7 +85,8 @@ Playlists werden als eigene Playlists angelegt, Lieblingssongs als Favoriten mar
 - Kein Konto, kein Tracking, keine Analyse-SDKs, keine Werbung.
 - Mediathek, Verlauf, Einstellungen und Übertragungsberichte liegen nur auf dem iPhone.
 - Schlüssel (Jamendo- und Spotify-Client-ID) liegen ausschließlich in der **iOS-Keychain**. Das Spotify-Zugriffstoken bleibt nur im Arbeitsspeicher. Die Anmeldung läuft in einem privaten Browserfenster (PKCE, kein Client-Secret).
-- Anfragen gehen direkt an die jeweilige Quelle. Dabei sehen die Dienste deine IP-Adresse und den Suchbegriff.
+- Anfragen gehen direkt an die jeweilige Quelle (bei Apple Music an die iTunes-Suche von Apple). Dabei sehen die Dienste deine IP-Adresse und den Suchbegriff.
+- Apple Music: Klang bekommt weder Passwort noch Zahlungsdaten zu sehen, nur die Erlaubnis „Medien & Apple Music“. Die lässt sich in den iOS-Einstellungen jederzeit widerrufen.
 - Die Analyse für AutoMix läuft vollständig auf dem iPhone. Abgerufen werden nur die öffentlichen Audio-Dateien der freien Quellen, ohne Cookies und ohne Kennungen.
 - `PrivacyInfo.xcprivacy` (Privacy Manifest) ist enthalten.
 
@@ -121,7 +132,7 @@ swift test                                            # Unit-Tests (ohne Netzwer
 KLANG_LIVE_TESTS=1 swift test --filter LiveAPITests   # gegen die echten Dienste
 ```
 
-Die Tests decken API-Clients und Decoding, Warteschlange (Zufall, Wiederholen), LRC-Songtexte, Suche und Ranking, Personalisierung, Lossless-Erkennung, CSV/JSON/M3U-Parser, Titelbereinigung, Abgleich, ZIP-Leser, PKCE (RFC-7636-Testvektor) und den Spotify-Client ab. Dazu kommen die Übergänge: Stille, Ein- und Ausblenden, Tempo und Schlaglage an synthetischen Signalen (auch mit menschlichem Timing), die Planung aller AutoMix-Fälle sowie MP3-Rahmen und ID3-Tags.
+Die Tests decken API-Clients und Decoding, den Apple-Music-Katalog (Diskografie ohne Gastauftritte und Doppelungen, Anfrage-Budget, mehrere Alben pro Anfrage, Übergabe an die Musik-App), Warteschlange (Zufall, Wiederholen), LRC-Songtexte, Suche und Ranking, Personalisierung, Lossless-Erkennung, CSV/JSON/M3U-Parser, Titelbereinigung, Abgleich, ZIP-Leser, PKCE (RFC-7636-Testvektor) und den Spotify-Client ab. Dazu kommen die Übergänge: Stille, Ein- und Ausblenden, Tempo und Schlaglage an synthetischen Signalen (auch mit menschlichem Timing), die Planung aller AutoMix-Fälle sowie MP3-Rahmen und ID3-Tags.
 
 ## Architektur
 
@@ -133,10 +144,12 @@ Klang/                       App (SwiftUI, MVVM, @Observable, SwiftData)
 │                            Player, Einstellungen, Übertragung
 ├── Player/                  Zwei-Deck-Wiedergabe (AVQueuePlayer), Übergänge, Audio-Session,
 │                            Ausgabegeräte, Formaterkennung, Sperrbildschirm, Songtexte
+│                            Brücke zur Musik-App von Apple (Apple Music)
 ├── Persistence/             SwiftData-Modelle, Mediathek, Einstellungen
-└── Services/                Downloads, Import, Netzwerk, Keychain, Dateien
+└── Services/                Downloads, Import, Netzwerk, Keychain, Dateien, Apple-Music-Zugang
 Packages/KlangCore/          Plattformunabhängiger Kern (nur Foundation, getestet)
-├── Providers/               Audius, Jamendo, Internet Archive, Openverse, Radio Browser
+├── Providers/               Apple Music (iTunes-Suche), Audius, Jamendo, Internet Archive,
+│                            Openverse, Radio Browser
 ├── Catalog/                 Zusammenführung der Quellen, Caching, Abgleich-Suche
 ├── Transfer/                Parser, oEmbed, Abgleich, Spotify-Client, PKCE, ZIP
 ├── Transitions/             AutoMix: Analyse (Stille, Blenden, Tempo), Planung, MP3-Rahmen
@@ -147,4 +160,4 @@ Ausführlich: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md).
 
 ## Rechtliches
 
-Klang ist ein eigenständiges Projekt und nicht mit Apple, Spotify, Google/YouTube oder SoundCloud verbunden. Name und Icon („Music“, Note auf Türkis-Blau) sind für die private Nutzung gedacht. Für eine Veröffentlichung im App Store bräuchte die App einen eigenen Namen und ein eigenes Motiv, weil beides an Apples Musik-App angelehnt ist. Markennamen werden nur genannt, um Importwege zu beschreiben. Die Musik gehört den jeweiligen Künstler:innen. Lizenz und Quelle jedes Titels stehen in den Titelinfos.
+Klang ist ein eigenständiges Projekt und nicht mit Apple, Spotify, Google/YouTube oder SoundCloud verbunden. Apple-Music-Inhalte spielt allein die Musik-App von Apple im Rahmen deines Abos ab. Name und Icon („Music“, Note auf Türkis-Blau) sind für die private Nutzung gedacht. Für eine Veröffentlichung im App Store bräuchte die App einen eigenen Namen und ein eigenes Motiv, weil beides an Apples Musik-App angelehnt ist. Markennamen werden nur genannt, um Importwege zu beschreiben. Die Musik gehört den jeweiligen Künstler:innen. Lizenz und Quelle jedes Titels stehen in den Titelinfos.

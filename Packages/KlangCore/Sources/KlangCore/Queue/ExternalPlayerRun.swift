@@ -26,6 +26,42 @@ public struct ExternalPlayerRun: Equatable, Sendable {
         entries.map(\.id) == other.entries.map(\.id)
     }
 
+    /// Die Musik-App startet beim ersten Titel mit der Start-ID. Kommt der aktuelle Titel davor
+    /// schon einmal vor, beginnt der Abschnitt erst hinter diesem Duplikat.
+    public func trimmedForUniqueStart() -> ExternalPlayerRun {
+        guard let current else { return self }
+        let sourceID = current.track.sourceID
+        guard let duplicate = entries[..<currentIndex].lastIndex(where: { $0.track.sourceID == sourceID }) else { return self }
+        let start = duplicate + 1
+        return ExternalPlayerRun(entries: Array(entries[start...]), currentIndex: currentIndex - start)
+    }
+
+    /// Wo die Wiedergabe nach `seconds` Sekunden endet (Schlaf-Timer), ausgehend von `currentTime` im aktuellen Titel.
+    /// - Returns: Position im Abschnitt und Sekunde im Titel; `nil`, wenn der Abschnitt vorher endet oder Dauern fehlen.
+    public func endPoint(after seconds: TimeInterval, currentTime: TimeInterval) -> (index: Int, time: TimeInterval)? {
+        guard seconds > 0, current != nil else { return nil }
+        var remaining = seconds
+        var index = currentIndex
+        var position = max(currentTime, 0)
+        while index < entries.count {
+            guard let duration = entries[index].track.duration, duration > 0 else { return nil }
+            let left = max(duration - position, 0)
+            if remaining < left {
+                return (index, position + remaining)
+            }
+            remaining -= left
+            index += 1
+            position = 0
+        }
+        return nil
+    }
+
+    /// Kürzt den Abschnitt hinter `index` (z. B. für das Ende des Schlaf-Timers).
+    public func truncated(after index: Int) -> ExternalPlayerRun {
+        guard index >= currentIndex, index + 1 < entries.count else { return self }
+        return ExternalPlayerRun(entries: Array(entries[...index]), currentIndex: currentIndex)
+    }
+
     /// Findet den Eintrag, den der externe Player gerade spielt.
     /// - Parameters:
     ///   - sourceID: ID des Titels beim externen Player (bei Apple Music die Store-ID)

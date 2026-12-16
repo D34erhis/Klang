@@ -52,6 +52,27 @@ final class LiveAPITests: XCTestCase {
         XCTAssertTrue(album.tracks.allSatisfy { Int($0.sourceID) != nil }, "Store-IDs für die Musik-App")
     }
 
+    /// Wie die einmalige Übernahme in die Mediathek: alle Studioalben von Kanye West bzw. „Ye“ samt Titeln.
+    func testKanyeWestStudioAlbumsLoadWithTracksInOneLookup() async throws {
+        var albums = try await catalog.appleMusicAlbums(artistID: "2715720")
+        albums += (try? await catalog.appleMusicAlbums(artistID: "1714710847")) ?? []
+        let selected = AppleMusicCatalogClient.standardEditions(albums.uniqued(by: \.id))
+        let titles = selected.map { $0.title.lowercased() }
+        for expected in ["the college dropout", "late registration", "graduation", "my beautiful dark twisted fantasy",
+                         "watch the throne", "yeezus", "the life of pablo", "ye", "kids see ghosts", "jesus is king",
+                         "donda", "donda 2", "vultures 1", "vultures 2"] {
+            XCTAssertTrue(titles.contains(expected), "\(expected) fehlt in \(titles)")
+        }
+        XCTAssertFalse(titles.contains { $0.contains("deluxe") && titles.contains($0.replacingOccurrences(of: " (deluxe)", with: "")) })
+        XCTAssertEqual(Set(titles).count, titles.count, "keine doppelten Ausgaben")
+
+        let details = try await catalog.appleMusicAlbumDetails(ids: selected.map(\.sourceID))
+        XCTAssertEqual(details.count, selected.count)
+        XCTAssertTrue(details.allSatisfy { !$0.tracks.isEmpty }, "jedes Album mit Titeln")
+        let yeezus = try XCTUnwrap(details.first { $0.album.title == "Yeezus" })
+        XCTAssertEqual(yeezus.tracks.first?.title, "On Sight")
+    }
+
     func testAudiusTrendingSearchAndStream() async throws {
         let trending = try await catalog.trendingTracks(limit: 10)
         XCTAssertGreaterThanOrEqual(trending.count, 5)
